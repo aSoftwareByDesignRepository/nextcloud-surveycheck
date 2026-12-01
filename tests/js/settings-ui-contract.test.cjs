@@ -55,12 +55,13 @@ assert(pages.includes('window.SurveyCheckMessaging'), 'transfer messaging bridge
 assert(pages.includes("fd.append('file', file)"), 'transfer bridge uploads multipart file');
 
 // Access door: no raw comma-separated UID/GID inputs; directory picker uses
-// kernel combobox+chips and explicit full-directory scope for ACL editing.
+// kernel combobox+chips backed by the Nextcloud directory autocomplete endpoint.
 assert((pages.match(/pickerField\(/g) || []).length >= 4, 'pickerField helper plus three access picker call sites present');
 assert(pages.includes("pickerField('access-groups'"), 'allowed groups use picker');
 assert(pages.includes("pickerField('access-users'"), 'allowed users use picker');
 assert(pages.includes("pickerField('admins'"), 'app admins use picker');
-assert(pages.includes('scope=directory'), 'access pickers use scope=directory');
+assert(pages.includes('/ocs/v2.php/core/autocomplete/get'), 'access pickers use the Nextcloud directory autocomplete endpoint');
+assert(!pages.includes("S.api('/directory/"), 'access pickers do not depend on missing app directory routes');
 assert(!pages.includes('uids, comma separated'), 'no comma-separated UID label remains');
 assert(!/svc-access-(groups|users)'.*\.split\(','\)/.test(pages), 'access save path does not split raw CSV input');
 assert(!/svc-admins'.*\.split\(','\)/.test(pages), 'admin save path does not split raw CSV input');

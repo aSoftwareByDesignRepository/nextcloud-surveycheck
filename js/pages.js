@@ -2475,11 +2475,13 @@
 			}
 
 			function searchDirectory(kind) {
+				var source = kind === 'groups' ? 'groups' : 'users';
 				return function (term, signal) {
-					return S.api('/directory/' + kind + '?q=' + encodeURIComponent(term) + '&scope=directory', { signal: signal })
-						.then(function (r) {
-							if (Array.isArray(r)) { return normalizeDirectoryItems(r); }
-							return normalizeDirectoryItems((r && (r[kind] || r.items || r.results || r.data)) || []);
+					return directorySearch(term, signal, [source])
+						.then(function (rows) {
+							return normalizeDirectoryItems(rows.map(function (row) {
+								return { id: row.rawId, label: row.label };
+							}));
 						});
 				};
 			}

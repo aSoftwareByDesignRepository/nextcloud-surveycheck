@@ -2,7 +2,7 @@
  "schemaVersion": 1,
  "appId": "surveycheck",
  "companionDir": null,
- "companionReason": "No dedicated companion app by design (PRODUCT-SPEC §13.1): respondents arrive via links/mail, NC unified push covers notifications. Capabilities.php exposes the feature flags a future family companion would consume.",
+ "companionReason": "No dedicated companion app by design (PRODUCT-SPEC \u00a713.1): respondents arrive via links/mail, NC unified push covers notifications. Capabilities.php exposes the feature flags a future family companion would consume.",
  "contracts": [
   {
    "id": "admin.optout_email",
@@ -135,8 +135,8 @@
      "file": "js/pages.js",
      "needles": [
       "svc-access-mode",
-      "svc-access-groups",
-      "svc-access-users",
+      "pickerField('access-groups'",
+      "pickerField('access-users'",
       "access: {"
      ]
     },
