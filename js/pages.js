@@ -1,0 +1,2626 @@
+/* SurveyCheck page hydration — mounts per-page behavior on the synced
+ * kernel (window.SVC). Server templates render the skeleton + landmarks;
+ * this fills content via the JSON API. */
+(function () {
+	'use strict';
+	if (!window.SVC) { return; }
+	var root = document.getElementById('app-content');
+	if (!root) { return; }
+	var page = root.getAttribute('data-svc-page');
+	var S = window.SVC;
+	var t = S.t;
+
+	function fail(e) { S.handleError ? S.handleError(e) : S.toast('error', (e && e.message) || t('Error')); }
+
+	/* The synced config-transfer pack expects the family API/Messaging
+	 * globals. SurveyCheck's kernel is window.SVC, so provide the narrow
+	 * transfer-only bridge here (pages.js is registered before transfer.js
+	 * on the settings page). Paths intentionally include /api because that
+	 * is the synced pack contract. */
+	(function installTransferBridge() {
+		function requestToken() {
+			return (window.OC && OC.requestToken) || '';
+		}
+		function parse(resp) {
+			return resp.json().catch(function () { return null; }).then(function (j) {
+				if (!resp.ok || (j && (j.ok === false || j.success === false))) {
+					var errObj = j && j.error;
+					var ctx = (j && (j.context !== undefined ? j.context : j.data)) || {};
+					throw {
+						code: (errObj && (errObj.code || errObj)) || 'SERVER_ERROR',
+						context: (ctx && typeof ctx === 'object') ? ctx : {}
+					};
+				}
+				return j && Object.prototype.hasOwnProperty.call(j, 'data') ? j.data : j;
+			});
+		}
+		function url(path) {
+			return S.appBase() + path;
+		}
+		window.SurveyCheckApi = {
+			url: url,
+			get: function (path, params) {
+				var u = url(path);
+				if (params) {
+					var q = Object.keys(params)
+						.filter(function (k) { return params[k] !== undefined && params[k] !== null; })
+						.map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); })
+						.join('&');
+					if (q) { u += '?' + q; }
+				}
+				return fetch(u, { credentials: 'same-origin' }).then(parse);
+			},
+			post: function (path, body) {
+				return fetch(url(path), {
+					method: 'POST', credentials: 'same-origin',
+					headers: { 'Content-Type': 'application/json', requesttoken: requestToken() },
+					body: JSON.stringify(body || {})
+				}).then(parse);
+			},
+			upload: function (path, file, extra) {
+				var fd = new FormData();
+				fd.append('file', file);
+				if (extra) {
+					Object.keys(extra).forEach(function (k) { fd.append(k, extra[k]); });
+				}
+				return fetch(url(path), {
+					method: 'POST', credentials: 'same-origin',
+					headers: { requesttoken: requestToken() },
+					body: fd
+				}).then(parse);
+			}
+		};
+		function mirrorLive(text) {
+			var live = document.getElementById('svc-transfer-result-live');
+			if (live) { live.textContent = text; }
+		}
+		window.SurveyCheckMessaging = {
+			alert: function (text) {
+				mirrorLive(text);
+				if (S.toast) { S.toast('error', text); }
+			},
+			polite: function (text) {
+				mirrorLive(text);
+				if (S.toast) { S.toast('success', text); }
+			}
+		};
+	})();
+
+
+	/* ---------- directory picker (NC core collaborator search) ----------
+	 * Users/groups/circles come from the core OCS autocomplete endpoint —
+	 * a real directory picker, never raw uid typing. */
+	var dirSeq = 0;
+	function directorySearch(term, signal, sources) {
+		var typeMap = { users: 0, groups: 1, circles: 7 };
+		var qs = '?search=' + encodeURIComponent(term)
+			+ '&itemType=svc&itemId=0&limit=8'
+			+ (sources || ['users', 'groups']).map(function (s) {
+				return '&shareTypes[]=' + typeMap[s];
+			}).join('');
+		var root = (window.OC && OC.getRootPath) ? OC.getRootPath() : '';
+		return fetch(root + '/ocs/v2.php/core/autocomplete/get' + qs, {
+			headers: { 'OCS-APIREQUEST': 'true', 'Accept': 'application/json' },
+			credentials: 'same-origin', signal: signal
+		}).then(function (res) {
+			return res.json().catch(function () { return {}; });
+		}).then(function (body) {
+			var rows = ((body.ocs || {}).data) || [];
+			return rows.map(function (row) {
+				var type = row.source === 'users' ? 'user' : (row.source === 'groups' ? 'group' : 'circle');
+				return {
+					// picker dedupes on id — prefix the type so a group gid
+					// can never shadow a user uid with the same string
+					id: type + ':' + row.id,
+					rawId: String(row.id),
+					type: type,
+					source: row.source,
+					label: row.label + (row.subline ? ' · ' + row.subline : '')
+				};
+			});
+		});
+	}
+
+	/**
+	 * directoryPicker(labelText, sources) → { node, picker, onPick }.
+	 * Chips stage the selection; onPick fires per chosen item.
+	 */
+	function directoryPicker(labelText, sources) {
+		var inputId = 'svc-dir-' + (++dirSeq);
+		var input = S.el('input', {
+			'class': 'svc-input', type: 'search', id: inputId,
+			role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list',
+			'aria-controls': inputId + '-results', autocomplete: 'off',
+			placeholder: t('Type a name…')
+		});
+		var results = S.el('ul', {
+			'class': 'svc-picker__results', role: 'listbox',
+			id: inputId + '-results', hidden: true
+		});
+		var chips = S.el('div', { 'class': 'svc-picker__chips', role: 'list' });
+		var node = S.el('div', { 'class': 'svc-picker svc-field' }, [
+			S.el('label', { 'class': 'svc-label', 'for': inputId, text: labelText }),
+			chips, input, results
+		]);
+		var pickCbs = [];
+		var picker = S.initPicker({
+			input: input, results: results, chips: chips,
+			search: function (term, signal) { return directorySearch(term, signal, sources); },
+			onChange: function () {
+				var sel = picker.getSelected();
+				if (sel.length) {
+					pickCbs.forEach(function (cb) { cb(sel[sel.length - 1]); });
+				}
+			}
+		});
+		return {
+			node: node,
+			picker: picker,
+			onPick: function (cb) { pickCbs.push(cb); }
+		};
+	}
+
+	var PAGES = {
+		surveys: function () {
+			var todoList = document.querySelector('[data-svc-todo-list]');
+			var mineList = document.querySelector('[data-svc-survey-list]');
+			var empty = document.querySelector('[data-svc-survey-empty]');
+
+			function badge(status) {
+				var map = { draft: 'muted', scheduled: 'info', open: 'success', closed: 'warning', archived: 'muted' };
+				return S.badge(map[status] || 'muted', status);
+			}
+
+			Promise.all([S.api('/my'), S.api('/surveys')]).then(function (rs) {
+				var my = rs[0] || {}, mine = rs[1] || {};
+				(my.surveys || []).forEach(function (s) {
+					var a = S.el('a', { 'class': 'svc-entity-card__link', href: S.appBase() + '/answer/' + s.participation_id },
+						[S.el('strong', { text: s.title }), S.el('span', {
+							'class': 'svc-muted',
+							text: s.due_at ? ' · ' + t('Due') + ' ' + S.fmtDate(s.due_at) : ''
+						})]);
+					todoList.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [a]));
+				});
+				var rows = mine.surveys || [];
+				if (rows.length === 0 && empty) { empty.hidden = false; }
+				var compareBtn = document.querySelector('[data-svc-compare]');
+				function refreshCompare() {
+					var n = mineList.querySelectorAll('input.svc-compare:checked').length;
+					if (compareBtn) { compareBtn.disabled = n < 2; }
+				}
+				rows.forEach(function (s) {
+					var cb = S.el('input', { type: 'checkbox', 'class': 'svc-compare',
+						value: String(s.id), 'aria-label': t('Select %s for comparison', [s.title]) });
+					cb.addEventListener('change', refreshCompare);
+					var card = S.el('li', { 'class': 'svc-entity-card' }, [
+						S.el('div', { 'class': 'svc-entity-card__main' }, [
+							S.el('a', { 'class': 'svc-entity-card__title', href: S.appBase() + '/surveys/' + s.id + '/edit', text: s.title }),
+							S.el('span', { 'class': 'svc-muted', text: s.response_count + ' ' + t('responses') })
+						]),
+						S.el('div', { 'class': 'svc-entity-card__meta' }, [cb, badge(s.status)])
+					]);
+					mineList.appendChild(card);
+				});
+				if (compareBtn) {
+					compareBtn.addEventListener('click', function () {
+						var ids = Array.prototype.map.call(
+							mineList.querySelectorAll('input.svc-compare:checked'),
+							function (c) { return c.value; });
+						if (ids.length < 2) { return; }
+						var body = S.el('div', {});
+						body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('Loading…') }));
+						S.openDialog({ title: t('Compare surveys'), body: body, wide: true });
+						S.api('/aggregate?ids=' + ids.join(',')).then(function (r) {
+							body.innerHTML = '';
+							(((r.aggregate || {}).questions) || []).forEach(function (q) {
+								var card2 = S.el('div', { 'class': 'svc-result__body' });
+								if (q.suppressed) {
+									card2.appendChild(S.el('p', { 'class': 'svc-muted',
+										text: t('Too few responses to show results safely (needs at least 5).') }));
+								} else {
+									Object.keys(q.aggregate || {}).forEach(function (k) {
+										card2.appendChild(S.el('p', { text: k + ': ' + JSON.stringify(q.aggregate[k]) }));
+									});
+								}
+								body.appendChild(S.el('section', {}, [S.el('h3', { text: q.title }), card2]));
+							});
+						}).catch(function (e) {
+							body.innerHTML = '';
+							body.appendChild(S.el('p', { 'class': 'svc-muted',
+								text: (e && e.message) || t('Error') }));
+						});
+					});
+				}
+			}).catch(fail);
+
+			var btn = document.querySelector('[data-svc-new-survey]');
+			if (btn) {
+				btn.addEventListener('click', function () {
+					var TEMPLATE_NAMES = {
+						enps: t('Employee NPS (eNPS)'),
+						csat: t('Customer satisfaction (CSAT)'),
+						nps: t('Net Promoter Score (NPS)'),
+						'event-feedback': t('Event feedback'),
+						'onboarding-pulse': t('Onboarding pulse'),
+						exit: t('Exit survey'),
+						'scheduling-poll': t('Scheduling poll'),
+						'suggestion-box': t('Suggestion box')
+					};
+					S.api('/templates').then(function (r) {
+						var templates = r.templates || [];
+						var sel = S.el('select', { 'class': 'svc-input', name: 'template_key', id: 'svc-new-tpl' }, [
+							S.el('option', { value: '', text: t('Blank survey') })
+						]);
+						templates.forEach(function (tpl) {
+							sel.appendChild(S.el('option', {
+								value: tpl.key,
+								text: TEMPLATE_NAMES[tpl.key] || tpl.name
+							}));
+						});
+						var title = S.el('input', {
+							'class': 'svc-input', type: 'text', name: 'title',
+							id: 'svc-new-title', required: true, maxlength: '200'
+						});
+						sel.addEventListener('change', function () {
+							var opt = sel.options[sel.selectedIndex];
+							if (opt && opt.value !== '') { title.value = opt.text; }
+						});
+						var dlg = S.openDialog({
+							title: t('New survey'),
+							body: S.el('div', { 'class': 'svc-form-grid' }, [
+								S.el('div', { 'class': 'svc-field' }, [
+									S.el('label', { 'class': 'svc-label', 'for': 'svc-new-tpl', text: t('Start from') }),
+									sel
+								]),
+								S.el('div', { 'class': 'svc-field' }, [
+									S.el('label', { 'class': 'svc-label', 'for': 'svc-new-title', text: t('Survey title') }),
+									title
+								])
+							]),
+							submitLabel: t('Create'),
+							onSubmit: function (fd) {
+								var v = String(fd.get('title') || '').trim();
+								if (v === '') { return false; }
+								var payload = { title: v };
+								var tk = String(fd.get('template_key') || '');
+								if (tk !== '') { payload.template_key = tk; }
+								return S.api('/surveys', { method: 'POST', json: payload }).then(function (r) {
+									location.href = S.appBase() + '/surveys/' + r.survey.id + '/edit';
+								});
+							}
+						});
+					}).catch(fail);
+				});
+			}
+		},
+
+		editor: function () {
+			var mount = document.querySelector('[data-svc-editor]');
+			var id = mount.getAttribute('data-svc-survey-id');
+			var addType = mount.querySelector('[data-svc-add-type]');
+			var TYPES = [
+				['single', t('Single choice')], ['multi', t('Multiple choice')],
+				['rating', t('Rating')], ['nps', t('NPS (0–10)')],
+				['likert', t('Likert scale')], ['text_short', t('Short text')],
+				['text_long', t('Long text')], ['date', t('Date')],
+				['suggest_choice', t('Suggestion poll')],
+				['suggest_schedule', t('Scheduling poll')],
+				['info', t('Info text')], ['consent', t('Consent')]
+			];
+			var TYPE_LABELS = {};
+			TYPES.forEach(function (ty) {
+				TYPE_LABELS[ty[0]] = ty[1];
+				addType.appendChild(S.el('option', { value: ty[0], text: ty[1] }));
+			});
+			var questions = [];
+
+			function defaultPayload(type) {
+				switch (type) {
+					case 'single': return { options: [{ id: 'o1', text: t('Option 1') }, { id: 'o2', text: t('Option 2') }], other_free_text: false, render: 'radio' };
+					case 'multi': return { options: [{ id: 'o1', text: t('Option 1') }, { id: 'o2', text: t('Option 2') }], min: 0, max: 2 };
+					case 'rating': return { min: 1, max: 5, render: 'stars', labels: { low: '', high: '' } };
+					case 'nps': return { labels: { detractor: '', promoter: '' } };
+					case 'likert': return {
+						rows: [{ id: 'r0', text: t('Statement') }],
+						scale: [{ id: 's0', text: t('Disagree'), weight: 0 }, { id: 's1', text: t('Neutral'), weight: 1 }, { id: 's2', text: t('Agree'), weight: 2 }]
+					};
+					case 'text_short': return { max_len: 500, placeholder: '' };
+					case 'text_long': return { max_len: 5000 };
+					case 'date': return { include_time: false };
+					case 'suggest_choice': return { suggest: { who: 'open', moderation: 'pre', vote_mode: 'single', max_per_respondent: 3, max_len: 120, show_suggester: 'tier', seed_options: [], pin_seed: true } };
+					case 'suggest_schedule': return { suggest: { who: 'open', moderation: 'pre', vote_mode: 'three_state', max_per_respondent: 3, max_len: 120, show_suggester: 'tier', seed_options: [], pin_seed: true } };
+					case 'info': return { markdown: '' };
+					case 'consent': return { text: t('I agree to participate.') };
+				}
+				return {};
+			}
+
+			function normalizeQuestion(q) {
+				return {
+					type: q.type || 'text_short',
+					title: q.title || '',
+					required: !!q.required,
+					help_text: q.help_text !== undefined ? (q.help_text || '') : (q.help || ''),
+					section: typeof q.section === 'number' ? q.section : parseInt(q.section || '0', 10) || 0,
+					section_title: q.section_title || '',
+					demographic: !!q.demographic,
+					// deep-copy the payload so editors mutate a working copy —
+					// untouched keys round-trip verbatim into the save body.
+					payload: JSON.parse(JSON.stringify(q.payload || {}))
+				};
+			}
+
+			/* ---------- small form builders ---------- */
+
+			function fieldWrap(labelText, input, hintText) {
+				var wrap = S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': input.id, text: labelText }),
+					input
+				]);
+				if (hintText) {
+					var hint = S.el('p', { 'class': 'svc-field__hint svc-hint', id: input.id + '_hint', text: hintText });
+					input.setAttribute('aria-describedby', hint.id);
+					wrap.appendChild(hint);
+				}
+				return wrap;
+			}
+
+			var uidSeq = 0;
+			function inputNum(idPfx, value, attrs) {
+				return S.el('input', Object.assign({
+					'class': 'svc-input svc-input--num', type: 'number',
+					id: idPfx + '-' + (++uidSeq),
+					value: value === null || value === undefined ? '' : String(value)
+				}, attrs || {}));
+			}
+			function inputText(idPfx, value, attrs) {
+				return S.el('input', Object.assign({
+					'class': 'svc-input', type: 'text',
+					id: idPfx + '-' + (++uidSeq),
+					value: value || ''
+				}, attrs || {}));
+			}
+			function checkbox(idPfx, checked, onchange) {
+				var cb = S.el('input', { type: 'checkbox', id: idPfx + '-' + (++uidSeq), checked: checked ? 'checked' : null });
+				if (onchange) { cb.addEventListener('change', function () { onchange(cb.checked); }); }
+				return cb;
+			}
+			function checkRow(idPfx, labelText, checked, onchange, hintText) {
+				var cb = checkbox(idPfx, checked, onchange);
+				var lab = S.el('label', { 'class': 'svc-choice svc-qedit__check', 'for': cb.id }, [
+					cb,
+					S.el('span', { 'class': 'svc-choice__label', text: labelText })
+				]);
+				var wrap = S.el('div', { 'class': 'svc-field svc-field--inline' }, [lab]);
+				if (hintText) {
+					wrap.appendChild(S.el('p', { 'class': 'svc-hint', text: hintText }));
+				}
+				return wrap;
+			}
+			function selectField(idPfx, options, current, onchange) {
+				var sel = S.el('select', { 'class': 'svc-input', id: idPfx + '-' + (++uidSeq) });
+				options.forEach(function (o) {
+					sel.appendChild(S.el('option', { value: o[0], text: o[1], selected: o[0] === current || null }));
+				});
+				if (onchange) { sel.addEventListener('change', function () { onchange(sel.value); }); }
+				return sel;
+			}
+
+			/**
+			 * Editor for a list of {id, text} rows (options, likert rows/scale).
+			 * Structural edits (add/remove) re-render only this sub-list via
+			 * refresh() — the rest of the card keeps its focus state.
+			 */
+			function rowsEditor(list, opts) {
+				opts = opts || {};
+				var host = S.el('div', { 'class': 'svc-qedit__rows' });
+				function refresh() {
+					host.innerHTML = '';
+					list.forEach(function (row, ri) {
+						var txt = inputText('svc-row-text', row.text, {
+							'aria-label': (opts.rowLabel || t('Option')) + ' ' + (ri + 1)
+						});
+						txt.addEventListener('input', function () { row.text = txt.value; });
+						var rowEl = S.el('div', { 'class': 'svc-qedit__rowline' }, [txt]);
+						if (opts.weight) {
+							var w = inputNum('svc-row-weight', row.weight === undefined ? ri : row.weight, {
+								'aria-label': t('Weight'), step: '1'
+							});
+							w.addEventListener('input', function () { row.weight = parseInt(w.value, 10) || 0; });
+							rowEl.appendChild(w);
+						}
+						rowEl.appendChild(S.el('button', {
+							'class': 'svc-btn svc-btn--icon svc-btn--small', type: 'button',
+							'aria-label': t('Remove') + ' ' + (opts.rowLabel || t('Option')) + ' ' + (ri + 1),
+							onclick: function () { list.splice(ri, 1); refresh(); }
+						}, ['×']));
+						host.appendChild(rowEl);
+					});
+					host.appendChild(S.el('button', {
+						'class': 'svc-btn svc-btn--small', type: 'button',
+						onclick: function () {
+							var base = opts.idPrefix || 'o';
+							var n = list.length;
+							while (list.some(function (r) { return r.id === base + n; })) { n++; }
+							var row = { id: base + n, text: '' };
+							if (opts.weight) { row.weight = list.length; }
+							list.push(row);
+							refresh();
+							var inputs = host.querySelectorAll('input[type="text"]');
+							if (inputs.length) { inputs[inputs.length - 1].focus(); }
+						}
+					}, [opts.addLabel || t('Add option')]));
+				}
+				refresh();
+				return host;
+			}
+
+			/* ---------- type-specific payload editors ---------- */
+
+			function payloadEditor(q) {
+				var p = q.payload;
+				var host = S.el('div', { 'class': 'svc-qedit__payload' });
+				var grid = S.el('div', { 'class': 'svc-form-grid svc-qedit__grid' });
+
+				if (q.type === 'single' || q.type === 'multi') {
+					p.options = Array.isArray(p.options) ? p.options : [];
+					grid.appendChild(S.el('h3', { 'class': 'svc-qedit__sub', text: t('Options') }));
+					grid.appendChild(rowsEditor(p.options, { idPrefix: 'o' }));
+					if (q.type === 'single') {
+						grid.appendChild(fieldWrap(t('Display as'), selectField('svc-pay-render', [
+							['radio', t('Radio buttons')],
+							['dropdown', t('Dropdown')]
+						], p.render || 'radio', function (v) { p.render = v; })));
+						grid.appendChild(checkRow('svc-pay-other', t('Allow “Other” free text'), p.other_free_text === true,
+							function (v) { p.other_free_text = v; }));
+					} else {
+						var minIn = inputNum('svc-pay-min', p.min === undefined ? 0 : p.min, { min: '0', step: '1' });
+						minIn.addEventListener('input', function () { p.min = parseInt(minIn.value, 10) || 0; });
+						grid.appendChild(fieldWrap(t('Minimum selections'), minIn));
+						var maxIn = inputNum('svc-pay-max', p.max === undefined ? p.options.length : p.max, { min: '1', step: '1' });
+						maxIn.addEventListener('input', function () { p.max = parseInt(maxIn.value, 10) || 1; });
+						grid.appendChild(fieldWrap(t('Maximum selections'), maxIn));
+					}
+				} else if (q.type === 'rating') {
+					p.labels = p.labels || {};
+					grid.appendChild(fieldWrap(t('Scale maximum'), selectField('svc-pay-max', [
+						['5', '5'], ['7', '7'], ['10', '10']
+					], String(p.max || 5), function (v) { p.max = parseInt(v, 10); p.min = p.min === undefined ? 1 : p.min; })));
+					grid.appendChild(fieldWrap(t('Display as'), selectField('svc-pay-render', [
+						['stars', t('Stars')], ['numbers', t('Numbers')]
+					], p.render || 'stars', function (v) { p.render = v; })));
+					var low = inputText('svc-pay-low', p.labels.low || '', { maxlength: '80' });
+					low.addEventListener('input', function () { p.labels.low = low.value; });
+					grid.appendChild(fieldWrap(t('Label for the low end'), low));
+					var high = inputText('svc-pay-high', p.labels.high || '', { maxlength: '80' });
+					high.addEventListener('input', function () { p.labels.high = high.value; });
+					grid.appendChild(fieldWrap(t('Label for the high end'), high));
+				} else if (q.type === 'nps') {
+					p.labels = p.labels || {};
+					var det = inputText('svc-pay-det', p.labels.detractor || '', { maxlength: '80' });
+					det.addEventListener('input', function () { p.labels.detractor = det.value; });
+					grid.appendChild(fieldWrap(t('Label for 0 (detractors)'), det));
+					var pro = inputText('svc-pay-pro', p.labels.promoter || '', { maxlength: '80' });
+					pro.addEventListener('input', function () { p.labels.promoter = pro.value; });
+					grid.appendChild(fieldWrap(t('Label for 10 (promoters)'), pro));
+				} else if (q.type === 'likert') {
+					p.rows = Array.isArray(p.rows) ? p.rows : [];
+					p.scale = Array.isArray(p.scale) ? p.scale : [];
+					grid.appendChild(S.el('h3', { 'class': 'svc-qedit__sub', text: t('Statements (rows)') }));
+					grid.appendChild(rowsEditor(p.rows, { idPrefix: 'r', rowLabel: t('Statement'), addLabel: t('Add statement') }));
+					grid.appendChild(S.el('h3', { 'class': 'svc-qedit__sub', text: t('Scale') }));
+					grid.appendChild(rowsEditor(p.scale, { idPrefix: 's', rowLabel: t('Scale step'), addLabel: t('Add scale step'), weight: true }));
+				} else if (q.type === 'text_short' || q.type === 'text_long') {
+					var cap = q.type === 'text_short' ? 500 : 5000;
+					var floor = q.type === 'text_short' ? 10 : 100;
+					var ml = inputNum('svc-pay-maxlen', p.max_len || cap, { min: String(floor), max: String(cap), step: '1' });
+					ml.addEventListener('input', function () { p.max_len = parseInt(ml.value, 10) || cap; });
+					grid.appendChild(fieldWrap(t('Maximum length (characters)'), ml));
+					if (q.type === 'text_short') {
+						var ph = inputText('svc-pay-ph', p.placeholder || '', { maxlength: '120' });
+						ph.addEventListener('input', function () { p.placeholder = ph.value; });
+						grid.appendChild(fieldWrap(t('Placeholder'), ph));
+					}
+				} else if (q.type === 'date') {
+					grid.appendChild(checkRow('svc-pay-time', t('Include time of day'), p.include_time === true,
+						function (v) { p.include_time = v; }));
+					var mind = inputText('svc-pay-mind', p.min_date || '', { type: 'date', 'aria-label': t('Earliest allowed date') });
+					mind.type = 'date';
+					mind.addEventListener('input', function () {
+						if (mind.value) { p.min_date = mind.value; } else { delete p.min_date; }
+					});
+					grid.appendChild(fieldWrap(t('Earliest allowed date'), mind));
+					var maxd = inputText('svc-pay-maxd', p.max_date || '', { 'aria-label': t('Latest allowed date') });
+					maxd.type = 'date';
+					maxd.addEventListener('input', function () {
+						if (maxd.value) { p.max_date = maxd.value; } else { delete p.max_date; }
+					});
+					grid.appendChild(fieldWrap(t('Latest allowed date'), maxd));
+				} else if (q.type === 'suggest_choice' || q.type === 'suggest_schedule') {
+					p.suggest = p.suggest || {};
+					var sg = p.suggest;
+					grid.appendChild(fieldWrap(t('Who may suggest options'), selectField('svc-sg-who', [
+						['internal', t('Internal users only')],
+						['invited', t('Invited guests and internal users')],
+						['open', t('Everyone, including open links')]
+					], sg.who || 'internal', function (v) { sg.who = v; })));
+					grid.appendChild(fieldWrap(t('Moderation'), selectField('svc-sg-mod', [
+						['pre', t('Review before publishing (pre-moderation)')],
+						['post', t('Publish immediately, remove later (post-moderation)')]
+					], sg.moderation || 'post', function (v) { sg.moderation = v; },
+						q.type === 'suggest_choice' ? null : null)));
+					if (q.type === 'suggest_choice') {
+						grid.appendChild(fieldWrap(t('Voting mode'), selectField('svc-sg-vote', [
+							['single', t('Pick one')],
+							['multi', t('Pick several')]
+						], sg.vote_mode || 'single', function (v) { sg.vote_mode = v; })));
+					}
+					var mpr = inputNum('svc-sg-mpr', sg.max_per_respondent || 3, { min: '1', max: '10', step: '1' });
+					mpr.addEventListener('input', function () { sg.max_per_respondent = parseInt(mpr.value, 10) || 3; });
+					grid.appendChild(fieldWrap(t('Maximum suggestions per person'), mpr));
+					var mlx = inputNum('svc-sg-mlx', sg.max_len || 120, { min: '10', max: '255', step: '1' });
+					mlx.addEventListener('input', function () { sg.max_len = parseInt(mlx.value, 10) || 120; });
+					grid.appendChild(fieldWrap(t('Maximum suggestion length'), mlx));
+					grid.appendChild(fieldWrap(t('Show who suggested'), selectField('svc-sg-show', [
+						['tier', t('Follow the survey anonymity tier')],
+						['never', t('Never show the suggester')]
+					], sg.show_suggester || 'tier', function (v) { sg.show_suggester = v; })));
+					grid.appendChild(checkRow('svc-sg-pin', t('Pin seed options to the top'), sg.pin_seed !== false,
+						function (v) { sg.pin_seed = v; }));
+					var seeds = S.el('textarea', {
+						'class': 'svc-input svc-input--area', rows: '3',
+						id: 'svc-sg-seeds-' + (++uidSeq)
+					});
+					seeds.value = (Array.isArray(sg.seed_options) ? sg.seed_options : []).join('\n');
+					seeds.addEventListener('input', function () {
+						sg.seed_options = seeds.value.split('\n').map(function (x) { return x.trim(); })
+							.filter(function (x) { return x !== ''; });
+					});
+					grid.appendChild(fieldWrap(t('Seed options (one per line)'), seeds,
+						t('Options you provide up front — respondents can add more.')));
+				} else if (q.type === 'info') {
+					var md = S.el('textarea', {
+						'class': 'svc-input svc-input--area', rows: '5',
+						id: 'svc-pay-md-' + (++uidSeq)
+					});
+					md.value = p.markdown || '';
+					md.addEventListener('input', function () { p.markdown = md.value; });
+					grid.appendChild(fieldWrap(t('Info text (markdown subset)'), md,
+						t('Shown as formatted text — no answer is collected.')));
+				} else if (q.type === 'consent') {
+					var ct = inputText('svc-pay-consent', p.text || '', { maxlength: '500' });
+					ct.addEventListener('input', function () { p.text = ct.value; });
+					grid.appendChild(fieldWrap(t('Consent text'), ct,
+						t('The respondent must tick this before submitting.')));
+				}
+				host.appendChild(grid);
+				return host;
+			}
+
+			/* ---------- question card ---------- */
+
+			function renderQuestion(q, i) {
+				var li = S.el('li', { 'class': 'svc-qedit svc-entity-card' });
+
+				/* head: order, type, structural actions */
+				var head = S.el('div', { 'class': 'svc-qedit__head' }, [
+					S.el('span', { 'class': 'svc-qedit__ord', text: 'Q' + (i + 1) }),
+					S.badge('neutral', TYPE_LABELS[q.type] || q.type)
+				]);
+				var actions = S.el('div', { 'class': 'svc-qedit__actions' });
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn svc-btn--icon svc-btn--small', type: 'button',
+					'aria-label': t('Move question up'), disabled: i === 0 || null,
+					onclick: function () {
+						questions.splice(i, 1);
+						questions.splice(i - 1, 0, q);
+						renderAll();
+					}
+				}, ['↑']));
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn svc-btn--icon svc-btn--small', type: 'button',
+					'aria-label': t('Move question down'), disabled: i === questions.length - 1 || null,
+					onclick: function () {
+						questions.splice(i, 1);
+						questions.splice(i + 1, 0, q);
+						renderAll();
+					}
+				}, ['↓']));
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn svc-btn--small', type: 'button',
+					onclick: function () {
+						var copy = JSON.parse(JSON.stringify(q));
+						copy.title = q.title === '' ? '' : q.title + ' ' + t('(copy)');
+						questions.splice(i + 1, 0, copy);
+						renderAll();
+					}
+				}, [t('Duplicate')]));
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn svc-btn--danger svc-btn--small', type: 'button',
+					onclick: function () { questions.splice(i, 1); renderAll(); }
+				}, [t('Remove')]));
+				head.appendChild(actions);
+				li.appendChild(head);
+
+				/* title */
+				var titleIn = inputText('svc-q-title', q.title, {
+					'aria-label': t('Question %s').replace('%s', String(i + 1)),
+					maxlength: '500'
+				});
+				titleIn.addEventListener('input', function () { q.title = titleIn.value; });
+				li.appendChild(fieldWrap(t('Question'), titleIn));
+
+				/* help text */
+				var helpIn = inputText('svc-q-help', q.help_text || '', { maxlength: '1000' });
+				helpIn.addEventListener('input', function () { q.help_text = helpIn.value; });
+				li.appendChild(fieldWrap(t('Help text (optional)'), helpIn,
+					t('Small print under the question — explain what you mean and why you ask.')));
+
+				if (q.type !== 'info' && q.type !== 'consent') {
+					li.appendChild(checkRow('svc-q-req', t('Required — the respondent must answer'), q.required,
+						function (v) { q.required = v; }));
+				}
+				if (q.type === 'consent') {
+					li.appendChild(S.el('p', { 'class': 'svc-hint', text: t('Consent questions are always required.') }));
+				}
+
+				/* payload editor */
+				li.appendChild(payloadEditor(q));
+
+				/* advanced: section grouping + demographic flag */
+				var det = S.el('details', { 'class': 'svc-qedit__advanced' });
+				det.appendChild(S.el('summary', { text: t('Advanced') }));
+				var advGrid = S.el('div', { 'class': 'svc-form-grid svc-qedit__grid' });
+				var secIn = inputNum('svc-q-section', q.section || 0, { min: '0', step: '1' });
+				secIn.addEventListener('input', function () { q.section = parseInt(secIn.value, 10) || 0; });
+				advGrid.appendChild(fieldWrap(t('Section number'), secIn,
+					t('Questions with the same section number form one page — 0 = no sections.')));
+				var secT = inputText('svc-q-sectitle', q.section_title || '', { maxlength: '120' });
+				secT.addEventListener('input', function () { q.section_title = secT.value; });
+				advGrid.appendChild(fieldWrap(t('Section title'), secT,
+					t('Shown as the heading of that section.')));
+				if (q.type === 'single' || q.type === 'multi') {
+					advGrid.appendChild(checkRow('svc-q-demo', t('Demographic question'), q.demographic,
+						function (v) { q.demographic = v; },
+						t('Results can be sliced by this answer — pick only neutral groupings.')));
+				}
+				det.appendChild(advGrid);
+				li.appendChild(det);
+
+				return li;
+			}
+
+			function renderAll() {
+				var list = mount.querySelector('[data-svc-question-list]');
+				list.innerHTML = '';
+				questions.forEach(function (q, i) { list.appendChild(renderQuestion(q, i)); });
+			}
+
+			S.api('/surveys/' + id).then(function (r) {
+				var s = r.survey;
+				mount.querySelector('[data-svc-field="title"]').value = s.title || '';
+				mount.querySelector('[data-svc-field="description"]').value = s.description || '';
+				(s.questions || []).forEach(function (q) {
+					questions.push(normalizeQuestion(q));
+				});
+				renderAll();
+				renderStatus(s);
+				renderSettings(s);
+				renderSharing(s);
+				renderAcl(s);
+				renderTriggers(s);
+			}).catch(fail);
+
+			function settingField(labelText, input, helpText) {
+				var wrap = S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': input.id, text: labelText }),
+					input,
+					S.el('p', { 'class': 'svc-field-error', id: input.id + '_error', hidden: true })
+				]);
+				if (helpText) {
+					wrap.appendChild(S.el('p', { 'class': 'svc-q__help svc-hint', text: helpText }));
+				}
+				return wrap;
+			}
+
+			function selectInput(id, options, current) {
+				var sel = S.el('select', { 'class': 'svc-input', id: id });
+				options.forEach(function (o) {
+					sel.appendChild(S.el('option', { value: o[0], text: o[1], selected: o[0] === current || null }));
+				});
+				return sel;
+			}
+
+			function toLocalInput(iso) {
+				if (!iso) { return ''; }
+				var d = new Date(iso);
+				if (isNaN(d.getTime())) { return ''; }
+				var p = function (n) { return String(n).padStart(2, '0'); };
+				return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+					+ 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+			}
+
+			function fromLocalInput(v) {
+				if (!v) { return null; }
+				var d = new Date(v);
+				return isNaN(d.getTime()) ? null : d.toISOString();
+			}
+
+			var settingEls = {};
+			function renderSettings(s) {
+				var host = mount.querySelector('[data-svc-settings-fields]');
+				host.innerHTML = '';
+				var frozen = (s.response_count || 0) > 0;
+				var grid = S.el('div', { 'class': 'svc-form-grid' });
+				var lockedHint = frozen ? t('Locked — this survey already has responses.') : null;
+
+				settingEls.tier = selectInput('svc-ed-tier', [
+					['anonymous', t('Anonymous — identity is never recorded')],
+					['confidential', t('Confidential — identity stored, hidden from results')],
+					['identified', t('Identified — name shown with the answer')]
+				], s.tier);
+				settingEls.tier.disabled = !!frozen;
+				grid.appendChild(settingField(t('Anonymity'), settingEls.tier,
+					lockedHint || t('Cannot be relaxed once responses exist — tightening is still possible.')));
+
+				settingEls.results_visibility = selectInput('svc-ed-visibility', [
+					['owner', t('Owner only')],
+					['managers', t('Owner and managers')],
+					['participants', t('Everyone who answered')],
+					['instance', t('Everyone on this instance')]
+				], s.results_visibility);
+				grid.appendChild(settingField(t('Who can see results'), settingEls.results_visibility,
+					frozen
+						? t('Widening re-announces the change to all participants; narrowing is no longer possible.')
+						: t('Choose carefully — you cannot narrow this once responses exist.')));
+
+				settingEls.allow_change = S.el('input', { id: 'svc-ed-allowchange', type: 'checkbox' });
+				settingEls.allow_change.checked = !!s.allow_change;
+				settingEls.allow_change.disabled = !!frozen;
+				grid.appendChild(settingField(t('Allow changing answers'), settingEls.allow_change,
+					lockedHint || t('Respondents may amend their submitted vote until the survey closes.')));
+
+				settingEls.one_response = S.el('input', { id: 'svc-ed-oneresponse', type: 'checkbox' });
+				settingEls.one_response.checked = !!s.one_response;
+				settingEls.one_response.disabled = !!frozen;
+				grid.appendChild(settingField(t('One response per person'), settingEls.one_response,
+					lockedHint || t('A ballot link can only be answered once.')));
+
+				settingEls.opens_at = S.el('input', { id: 'svc-ed-opens', 'class': 'svc-input', type: 'datetime-local' });
+				settingEls.opens_at.value = toLocalInput(s.opens_at);
+				grid.appendChild(settingField(t('Opens at'), settingEls.opens_at,
+					t('Empty = opens immediately on publish.')));
+
+				settingEls.closes_at = S.el('input', { id: 'svc-ed-closes', 'class': 'svc-input', type: 'datetime-local' });
+				settingEls.closes_at.value = toLocalInput(s.closes_at);
+				grid.appendChild(settingField(t('Closes at'), settingEls.closes_at,
+					t('Empty = stays open until you close it manually.')));
+
+				settingEls.scheduled_send_at = S.el('input', { id: 'svc-ed-schedsend', 'class': 'svc-input', type: 'datetime-local' });
+				settingEls.scheduled_send_at.value = toLocalInput(s.scheduled_send_at);
+				grid.appendChild(settingField(t('Scheduled send-out'), settingEls.scheduled_send_at,
+					t('Empty = invitations go out when you send them. Set a time to queue the send-out.')));
+
+				settingEls.quorum_count = S.el('input', { id: 'svc-ed-quorum', 'class': 'svc-input', type: 'number', min: '1', step: '1' });
+				settingEls.quorum_count.value = s.quorum_count === null || s.quorum_count === undefined ? '' : String(s.quorum_count);
+				grid.appendChild(settingField(t('Quorum (responses needed)'), settingEls.quorum_count,
+					t('The survey closes itself once this many people answered. For votes and polls.')));
+
+				settingEls.quorum_pct = S.el('input', { id: 'svc-ed-quorumpct', 'class': 'svc-input', type: 'number', min: '1', max: '100', step: '1' });
+				settingEls.quorum_pct.value = s.quorum_pct === null || s.quorum_pct === undefined ? '' : String(s.quorum_pct);
+				grid.appendChild(settingField(t('Quorum (percent of invited)'), settingEls.quorum_pct,
+					t('Alternative quorum as a share of invited participants (1–100).')));
+
+				settingEls.thank_you_text = S.el('input', { id: 'svc-ed-thanks', 'class': 'svc-input', type: 'text', maxlength: '2000' });
+				settingEls.thank_you_text.value = s.thank_you_text || '';
+				grid.appendChild(settingField(t('Thank-you message'), settingEls.thank_you_text,
+					t('Shown after a response is submitted.')));
+
+				settingEls.redirect_url = S.el('input', { id: 'svc-ed-redirect', 'class': 'svc-input', type: 'url', placeholder: 'https://…' });
+				settingEls.redirect_url.value = s.redirect_url || '';
+				grid.appendChild(settingField(t('Redirect after submit'), settingEls.redirect_url,
+					t('Optional https address the respondent can continue to.')));
+
+				settingEls.send_copy = S.el('input', { id: 'svc-ed-sendcopy', type: 'checkbox' });
+				settingEls.send_copy.checked = !!s.send_copy;
+				grid.appendChild(settingField(t('E-mail me a copy of results'), settingEls.send_copy,
+					t('The owner receives the results by e-mail when the survey closes.')));
+
+				settingEls.ai_allowed = S.el('input', { id: 'svc-ed-aiallowed', type: 'checkbox' });
+				settingEls.ai_allowed.checked = !!s.ai_allowed;
+				grid.appendChild(settingField(t('Allow AI assistance'), settingEls.ai_allowed,
+					t('AI summaries and clustering may process the responses of this survey. Off by default.')));
+
+				/* theme picker — org themes load async; default = inherit. */
+				settingEls.theme_id = S.el('select', { id: 'svc-ed-theme', 'class': 'svc-input' });
+				settingEls.theme_id.appendChild(S.el('option', {
+					value: '', text: t('Default (instance theme)'),
+					selected: s.theme_id === null || s.theme_id === undefined || null
+				}));
+				grid.appendChild(settingField(t('Guest page theme'), settingEls.theme_id,
+					t('Colors of the respondent-facing pages, mails and posters. Manage themes in the settings.')));
+				S.api('/themes').then(function (tr) {
+					(tr.themes || []).forEach(function (th) {
+						settingEls.theme_id.appendChild(S.el('option', {
+							value: String(th.id), text: th.name,
+							selected: String(s.theme_id) === String(th.id) || null
+						}));
+					});
+				}).catch(function () { /* themes are additive — the picker stays usable without them */ });
+
+				host.appendChild(grid);
+			}
+
+			function renderSharing(s) {
+				var host = mount.querySelector('[data-svc-sharing]');
+				host.innerHTML = '';
+				if (s.status === 'draft') {
+					host.appendChild(S.el('p', { 'class': 'svc-muted', text: t('Share links, invitations and vote codes become available after publishing — manage them on the participation page.') }));
+					return;
+				}
+				var strip = S.el('div', { 'class': 'svc-entity-card' }, [
+					S.el('p', { 'class': 'svc-entity-card__body', text: t('Share links, e-mail invitations and voting codes are managed on the participation page.') }),
+					S.el('div', { 'class': 'svc-entity-card__actions' }, [
+						S.el('a', { 'class': 'svc-btn svc-btn--primary', href: S.appBase() + '/surveys/' + id + '/participation' }, [t('Manage distribution')])
+					])
+				]);
+				host.appendChild(strip);
+			}
+
+			/* ---------- per-survey ACL (spec §3.2d) ---------- */
+			function renderAcl(s) {
+				var host = mount.querySelector('[data-svc-acl]');
+				if (!host) { return; }
+				host.innerHTML = '';
+				S.api('/surveys/' + id + '/acl').then(function (r) {
+					var grants = (r.grants || []).map(function (g) {
+						return { type: g.type, id: g.id, level: g.level, label: g.id };
+					});
+					host.appendChild(S.el('h3', { 'class': 'svc-qedit__sub', text: t('Collaboration') }));
+					host.appendChild(S.el('p', { 'class': 'svc-muted',
+						text: t('Give people or groups access to this survey — viewers read results, managers edit and publish.') }));
+
+					var listEl = S.el('ul', { 'class': 'svc-card-stack' });
+					host.appendChild(listEl);
+					var LEVEL_LABELS = {
+						viewer: t('Viewer — sees results'),
+						analyst: t('Analyst — results and exports'),
+						moderator: t('Moderator — suggestion queue'),
+						manager: t('Manager — full edit access')
+					};
+
+					function persist() {
+						return S.api('/surveys/' + id + '/acl', { method: 'PUT', json: {
+							grants: grants.map(function (g) { return { type: g.type, id: g.id, level: g.level }; })
+						} }).catch(fail);
+					}
+
+					function renderGrants() {
+						listEl.innerHTML = '';
+						if (!grants.length) {
+							listEl.appendChild(S.el('li', { 'class': 'svc-muted', text: t('Only you can manage this survey right now.') }));
+						}
+						grants.forEach(function (g, gi) {
+							var lvl = selectField('svc-acl-lvl', [
+								['viewer', LEVEL_LABELS.viewer],
+								['analyst', LEVEL_LABELS.analyst],
+								['moderator', LEVEL_LABELS.moderator],
+								['manager', LEVEL_LABELS.manager]
+							], g.level, function (v) { g.level = v; persist(); });
+							lvl.setAttribute('aria-label', t('Access level for %s').replace('%s', g.label));
+							listEl.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+								S.el('div', { 'class': 'svc-entity-card__main' }, [
+									S.el('span', { text: g.label + ' ' }),
+									S.badge(g.type === 'user' ? 'info' : 'neutral', g.type === 'user' ? t('User') : t('Group'))
+								]),
+								S.el('div', { 'class': 'svc-entity-card__actions' }, [
+									lvl,
+									S.el('button', {
+										'class': 'svc-btn svc-btn--danger svc-btn--small', type: 'button',
+										onclick: function () { grants.splice(gi, 1); renderGrants(); persist(); }
+									}, [t('Remove')])
+								])
+							]));
+						});
+					}
+					renderGrants();
+
+					var pickerWrap = directoryPicker(t('Add user or group'), ['users', 'groups']);
+						host.appendChild(pickerWrap.node);
+					pickerWrap.onPick(function (item) {
+						var type = item.type === 'user' ? 'user' : 'group';
+						// the chip is only a staging artifact — the grant row
+						// below is the real representation, so clear the staging
+						pickerWrap.picker.clear();
+						if (grants.some(function (g) { return g.type === type && g.id === item.rawId; })) { return; }
+						grants.push({ type: type, id: item.rawId, level: 'viewer', label: item.label });
+						renderGrants();
+						persist();
+					});
+				}).catch(function () {
+					// license_required / not owner — collaboration is a licensed,
+					// owner-level feature; say so instead of hiding the gap.
+					host.appendChild(S.el('p', { 'class': 'svc-muted',
+						text: t('Collaboration sharing requires a SurveyCheck license and owner access.') }));
+				});
+			}
+
+			/* ---------- automation triggers ---------- */
+			function renderTriggers() {
+				var host = mount.querySelector('[data-svc-triggers]');
+				if (!host) { return; }
+				host.innerHTML = '';
+				S.api('/triggers?survey_id=' + encodeURIComponent(id)).then(function (r) {
+					var rows = r.triggers || [];
+					if (!rows.length) {
+						host.appendChild(S.el('p', { 'class': 'svc-muted', text: t('No triggers yet.') }));
+					}
+					var ul = S.el('ul', { 'class': 'svc-card-stack' });
+					host.appendChild(ul);
+					rows.forEach(function (tr) {
+						ul.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+							S.el('div', { 'class': 'svc-entity-card__main' }, [
+								S.el('strong', { text: tr.source }),
+								S.badge(tr.status === 'active' ? 'success' : 'muted', tr.status)
+							]),
+							S.el('p', { 'class': 'svc-muted', text:
+								t('Resolver') + ': ' + tr.resolver
+								+ (tr.last_fired ? ' · ' + t('Last fired') + ' ' + S.fmtDateTime(tr.last_fired) : '') }),
+							tr.status === 'active' ? S.el('div', { 'class': 'svc-entity-card__actions' }, [
+								S.el('button', {
+									'class': 'svc-btn svc-btn--danger svc-btn--small', type: 'button',
+									onclick: function () {
+										S.confirmDialog(t('Disable trigger'),
+											t('No new automatic invitations will be sent. Existing invitations stay valid.'))
+											.then(function (ok) {
+												if (!ok) { return; }
+												S.api('/triggers/' + tr.id, { method: 'DELETE' })
+													.then(function () { renderTriggers(); }).catch(fail);
+											});
+									}
+								}, [t('Disable')])
+							]) : null
+						]));
+					});
+
+					host.appendChild(S.el('button', {
+						'class': 'svc-btn', type: 'button',
+						onclick: openCreate
+					}, [t('Add trigger')]));
+
+					function openCreate() {
+						var srcApp = inputText('svc-tr-srcapp', 'ticketcheck', { required: 'required', maxlength: '64' });
+						var srcEvent = inputText('svc-tr-srcev', 'ticket_resolved', { required: 'required', maxlength: '128' });
+						var resolver = selectField('svc-tr-resolver', [
+							['ticketcheck.ticket_resolved.csat', t('TicketCheck — resolved ticket → customer e-mail')]
+						], 'ticketcheck.ticket_resolved.csat', null);
+						var dlg = S.openDialog({
+							title: t('Add trigger'),
+							body: S.el('div', { 'class': 'svc-form-grid' }, [
+								S.el('p', { 'class': 'svc-muted',
+									text: t('The trigger listens for an event in another app and sends a survey invitation to the resolved audience.') }),
+								fieldWrap(t('Source app'), srcApp),
+								fieldWrap(t('Source event'), srcEvent),
+								fieldWrap(t('Audience resolver'), resolver)
+							]),
+							submitLabel: t('Create'),
+							onSubmit: function () {
+								if (srcApp.value.trim() === '' || srcEvent.value.trim() === '') { return false; }
+								return S.api('/triggers', { method: 'POST', json: {
+									survey_id: parseInt(id, 10),
+									source_app: srcApp.value.trim(),
+									source_event: srcEvent.value.trim(),
+									resolver: resolver.value,
+									config: {}
+								} }).then(function () { renderTriggers(); });
+							}
+						});
+						}
+				}).catch(function () {
+					host.appendChild(S.el('p', { 'class': 'svc-muted',
+						text: t('Automation triggers require a SurveyCheck license.') }));
+				});
+			}
+
+			function collectSettings() {
+				var numOrNull = function (v) { return v === '' ? null : parseInt(v, 10); };
+				return {
+					tier: settingEls.tier.value,
+					results_visibility: settingEls.results_visibility.value,
+					allow_change: settingEls.allow_change.checked,
+					one_response: settingEls.one_response.checked,
+					opens_at: fromLocalInput(settingEls.opens_at.value),
+					closes_at: fromLocalInput(settingEls.closes_at.value),
+					scheduled_send_at: fromLocalInput(settingEls.scheduled_send_at.value),
+					quorum_count: numOrNull(settingEls.quorum_count.value),
+					quorum_pct: numOrNull(settingEls.quorum_pct.value),
+					thank_you_text: settingEls.thank_you_text.value.trim() || null,
+					redirect_url: settingEls.redirect_url.value.trim() || null,
+					send_copy: settingEls.send_copy.checked,
+					ai_allowed: settingEls.ai_allowed.checked,
+					theme_id: settingEls.theme_id.value === '' ? null : parseInt(settingEls.theme_id.value, 10)
+				};
+			}
+
+			function renderStatus(s) {
+				var actions = mount.querySelector('[data-svc-page-actions]');
+				actions.innerHTML = '';
+				var save = S.el('button', {
+					'class': 'svc-btn svc-btn--primary', type: 'button',
+					onclick: saveAll
+				}, [t('Save')]);
+				actions.appendChild(save);
+				if (s.status === 'draft') {
+					actions.appendChild(S.el('button', {
+						'class': 'svc-btn', type: 'button',
+						onclick: function () { S.api('/surveys/' + id + '/publish', { method: 'POST' }).then(function () { location.reload(); }).catch(fail); }
+					}, [t('Publish')]));
+				} else if (s.status === 'open') {
+					actions.appendChild(S.el('button', {
+						'class': 'svc-btn svc-btn--danger', type: 'button',
+						onclick: function () {
+							S.confirmDialog(t('Close survey'), t('No new responses can be submitted. Results stay available.'))
+								.then(function (ok) {
+									if (!ok) { return; }
+									S.api('/surveys/' + id + '/close', { method: 'POST' }).then(function () { location.reload(); }).catch(fail);
+								});
+						}
+					}, [t('Close survey')]));
+				} else if (s.status === 'closed') {
+					actions.appendChild(S.el('button', {
+						'class': 'svc-btn', type: 'button',
+						onclick: function () {
+							S.confirmDialog(t('Reopen survey'), t('New responses can be submitted again.'))
+								.then(function (ok) {
+									if (!ok) { return; }
+									S.api('/surveys/' + id + '/reopen', { method: 'POST' }).then(function () { location.reload(); }).catch(fail);
+								});
+						}
+					}, [t('Reopen')]));
+				}
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn', type: 'button',
+					onclick: function () {
+						S.api('/surveys/' + id + '/duplicate', { method: 'POST' }).then(function (r) {
+							var nid = r.survey && r.survey.id ? r.survey.id : null;
+							if (nid) { location.href = S.appBase() + '/surveys/' + nid + '/edit'; }
+							else { location.reload(); }
+						}).catch(fail);
+					}
+				}, [t('Duplicate survey')]));
+				actions.appendChild(S.el('a', { 'class': 'svc-btn', href: S.appBase() + '/surveys/' + id + '/results' }, [t('Results')]));
+				actions.appendChild(S.el('a', { 'class': 'svc-btn', href: S.appBase() + '/surveys/' + id + '/participation' }, [t('Participation')]));
+				actions.appendChild(S.el('a', { 'class': 'svc-btn', href: S.appBase() + '/surveys/' + id + '/moderation' }, [t('Moderation')]));
+				actions.appendChild(S.el('button', {
+					'class': 'svc-btn svc-btn--danger', type: 'button',
+					onclick: function () {
+						S.confirmDialog(t('Delete survey'),
+							t('The survey and all its responses are erased. This cannot be undone.'),
+							{ confirmLabel: t('Delete'), danger: true })
+							.then(function (ok) {
+								if (!ok) { return; }
+								S.api('/surveys/' + id, { method: 'DELETE' })
+									.then(function () { location.href = S.appBase() + '/surveys'; })
+									.catch(fail);
+							});
+					}
+				}, [t('Delete')]));
+			}
+
+			/**
+			 * Client-side pre-flight (UX-5): collect every blocking problem in
+			 * ONE list before the save round-trip — never a per-field parade.
+			 */
+			function preflight() {
+				var problems = [];
+				questions.forEach(function (q, i) {
+					var label = t('Question %s').replace('%s', String(i + 1));
+					if (q.type !== 'info' && (q.title || '').trim() === '') {
+						problems.push(label + ': ' + t('the question text is empty'));
+					}
+					if ((q.type === 'single' || q.type === 'multi')
+						&& (!Array.isArray(q.payload.options) || q.payload.options.length === 0)) {
+						problems.push(label + ': ' + t('needs at least one option'));
+					}
+					if ((q.type === 'single' || q.type === 'multi') && Array.isArray(q.payload.options)
+						&& q.payload.options.some(function (o) { return (o.text || '').trim() === ''; })) {
+						problems.push(label + ': ' + t('has an empty option'));
+					}
+					if (q.type === 'likert') {
+						if (!Array.isArray(q.payload.rows) || q.payload.rows.length === 0) {
+							problems.push(label + ': ' + t('needs at least one statement'));
+						}
+						if (!Array.isArray(q.payload.scale) || q.payload.scale.length < 2) {
+							problems.push(label + ': ' + t('needs at least two scale steps'));
+						}
+					}
+				});
+				return problems;
+			}
+
+			function saveAll() {
+				var problems = preflight();
+				if (problems.length) {
+					var ul = S.el('ul', {}, problems.map(function (p) {
+						return S.el('li', { text: p });
+					}));
+					S.openDialog({
+						title: t('Please fix these first'),
+						body: S.el('div', {}, [
+							S.el('p', { 'class': 'svc-muted', text: t('The survey cannot be saved like this:') }),
+							ul
+						]),
+						submitLabel: t('Understood'),
+						onSubmit: function () {}
+					});
+					return;
+				}
+				var payload = Object.assign(collectSettings(), {
+					title: mount.querySelector('[data-svc-field="title"]').value,
+					description: mount.querySelector('[data-svc-field="description"]').value
+				});
+				var send = function (p) {
+					return S.api('/surveys/' + id, { method: 'PUT', json: p }).catch(function (e) {
+						// Widening results visibility on a responded survey
+						// re-announces it — the server demands an explicit ack.
+						if (e && e.error === 'widen_requires_reannounce') {
+							return S.confirmDialog(
+								t('Re-announce results visibility?'),
+								t('Everyone who answered will be told that more people can now see the results.')
+							).then(function (ok) {
+								if (!ok) { throw { handled: true }; }
+								return send(Object.assign({}, p, { widen_ack: true }));
+							});
+						}
+						throw e;
+					});
+				};
+				var questionDefs = questions.map(function (q) {
+					return {
+						type: q.type,
+						title: q.title,
+						required: q.required === true,
+						help_text: q.help_text || null,
+						section: q.section || 0,
+						section_title: q.section_title || null,
+						demographic: q.demographic === true,
+						payload: q.payload
+					};
+				});
+				send(payload).then(function () {
+					return S.api('/surveys/' + id + '/questions', { method: 'PUT', json: { questions: questionDefs } });
+				}).then(function () { S.toast('success', t('Saved')); }).catch(function (e) {
+					if (!e || !e.handled) { fail(e); }
+				});
+			}
+
+			mount.querySelector('[data-svc-add-question]').addEventListener('click', function () {
+				var ty = addType.value;
+				questions.push({
+					title: '', type: ty, required: ty === 'consent',
+					help_text: '', section: 0, section_title: '', demographic: false,
+					payload: defaultPayload(ty)
+				});
+				renderAll();
+				var items = mount.querySelectorAll('.svc-qedit');
+				if (items.length) {
+					var last = items[items.length - 1];
+					last.scrollIntoView({ block: 'center' });
+					var inp = last.querySelector('input[type="text"]');
+					if (inp) { inp.focus(); }
+				}
+			});
+		},
+
+		results: function () {
+			var mount = document.querySelector('[data-svc-results]');
+			var id = mount.getAttribute('data-svc-survey-id');
+			var demoQuestions = null;
+			function renderResults(r) {
+				var res = r.results || {};
+				var strip = mount.querySelector('[data-svc-turnout]');
+				/* US-046 slice picker — one demographic axis at a time. */
+				if (!demoQuestions && res.demographic_questions) {
+					demoQuestions = res.demographic_questions;
+					var picker = S.el('div', { 'class': 'svc-form-row' });
+					var sel = S.el('select', { 'class': 'svc-input', 'data-svc-slice': '1',
+						id: 'svc-slice-' + id, 'aria-label': t('Slice by group') });
+					picker.appendChild(S.el('label', { 'class': 'svc-label',
+						'for': 'svc-slice-' + id, text: t('Slice by group') }));
+					sel.appendChild(S.el('option', { value: '' }, [t('All responses')]));
+					demoQuestions.forEach(function (d) {
+						(d.options || []).forEach(function (o) {
+							sel.appendChild(S.el('option',
+								{ value: d.id + '|' + o.id }, [d.title + ': ' + o.text]));
+						});
+					});
+					picker.appendChild(sel);
+					sel.addEventListener('change', function () {
+						var parts = sel.value ? sel.value.split('|') : [];
+						load(parts.length === 2 ? parts[0] : null,
+							parts.length === 2 ? parts[1] : null);
+					});
+					strip.parentNode.insertBefore(picker, strip);
+				}
+				var sliceInfo = mount.querySelector('[data-svc-slice-info]');
+				if (sliceInfo) { sliceInfo.remove(); }
+				if (res.slice) {
+					var sel2 = mount.querySelector('[data-svc-slice]');
+					if (sel2) { sel2.value = res.slice.question_id + '|' + res.slice.option_id; }
+					mount.querySelector('[data-svc-turnout]').insertAdjacentElement('afterend',
+						S.el('p', { 'class': 'svc-hint', 'data-svc-slice-info': '1',
+							text: res.n === null
+								? t('Showing only the group "%s".', [res.slice.question_title])
+								: t('Showing only the group "%s" (%s responses).', [res.slice.question_title, res.n]) }));
+				}
+				strip.innerHTML = '';
+				var to = res.turnout || {};
+				[['Invited', to.assigned], ['Answered', to.answered],
+					['Pending', to.pending], ['Declined', to.declined],
+					['Turnout', to.participation_pct !== null && to.participation_pct !== undefined ? to.participation_pct + '%' : null],
+					['Quorum', to.quorum_met === null || to.quorum_met === undefined ? null : (to.quorum_met ? t('Met') : t('Not met'))]
+				].forEach(function (pair) {
+					if (pair[1] === null || pair[1] === undefined) { return; }
+					strip.appendChild(S.el('article', { 'class': 'svc-stat-tile' }, [
+						S.el('span', { 'class': 'svc-stat-tile__label', text: t(pair[0]) }),
+						S.el('span', { 'class': 'svc-stat-tile__value', text: String(pair[1]) })]));
+				});
+				var list = mount.querySelector('[data-svc-results-list]');
+				list.innerHTML = '';
+				(res.questions || []).forEach(function (q) {
+					var body = S.el('div', { 'class': 'svc-result__body' });
+					if (q.suppressed) {
+						body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('Too few responses to show results safely (needs at least 5).') }));
+					} else {
+						Object.keys(q.aggregate || {}).forEach(function (k) {
+							body.appendChild(S.el('p', { text: k + ': ' + JSON.stringify(q.aggregate[k]) }));
+						});
+					}
+					list.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+						S.el('h3', { text: q.title }), body]));
+				});
+				/* US-044 trend: one column per earlier run + this run. */
+				mount.querySelector('[data-svc-trend]').hidden = true;
+				mount.querySelector('[data-svc-trend-table]').innerHTML = '';
+				var runs = ((r.trend || {}).runs) || [];
+				if (runs.length) {
+					var selfRows = {};
+					(res.questions || []).forEach(function (q) {
+						selfRows[q.title + '|' + q.type] = q.suppressed
+							? { suppressed: true } : { suppressed: false, aggregate: q.aggregate };
+					});
+					var cols = runs.map(function (run) {
+						return { title: run.title, rows: run.rows || {} };
+					});
+					cols.push({ title: t('This run'), rows: selfRows });
+					var keys = [];
+					cols.forEach(function (c) {
+						Object.keys(c.rows).forEach(function (k) {
+							if (keys.indexOf(k) === -1) { keys.push(k); }
+						});
+					});
+					mount.querySelector('[data-svc-trend]').hidden = keys.length === 0;
+					if (keys.length) {
+						var thead = S.el('thead', {}, [S.el('tr', {},
+							[S.el('th', { scope: 'col', text: t('Question') })]
+								.concat(cols.map(function (c) {
+									return S.el('th', { scope: 'col', text: c.title });
+								})))]);
+						var tbody = S.el('tbody', {}, keys.map(function (k) {
+							return S.el('tr', {},
+								[S.el('th', { scope: 'row', text: k.split('|')[0] })]
+									.concat(cols.map(function (c) {
+										var cell = c.rows[k];
+										var txt = '–';
+										if (cell) {
+											if (cell.suppressed) {
+												txt = t('protected');
+											} else {
+												var a = cell.aggregate || {};
+												if (typeof a.mean === 'number') { txt = String(a.mean); }
+												else if (typeof a.nps === 'number') { txt = String(a.nps); }
+												else if (a.pct) {
+													var best = 0;
+													Object.keys(a.pct).forEach(function (o) { best = Math.max(best, a.pct[o]); });
+													txt = best + '%';
+												} else if (typeof a.granted === 'number' && a.count) {
+													txt = Math.round(100 * a.granted / a.count) + '%';
+												}
+											}
+										}
+										return S.el('td', { text: txt });
+									})));
+						}));
+						mount.querySelector('[data-svc-trend-table]').appendChild(
+							S.el('table', { 'class': 'svc-table svc-table--cards' }, [thead, tbody]));
+					}
+				}
+			}
+			function load(sliceQ, sliceO) {
+				var url = '/surveys/' + id + '/results';
+				if (sliceQ !== null && sliceO !== null) {
+					url += '?slice_q=' + encodeURIComponent(sliceQ)
+						+ '&slice_o=' + encodeURIComponent(sliceO);
+				}
+				S.api(url).then(renderResults).catch(fail);
+			}
+			load(null, null);
+			/* US-047 pool summary — manager-level funnel + per-option votes. */
+			S.api('/surveys/' + id + '/pool').then(function (r) {
+				var qs = ((r.pool || {}).questions) || [];
+				if (!qs.length) { return; }
+				var sec = mount.querySelector('[data-svc-pool]');
+				sec.hidden = false;
+				var body = mount.querySelector('[data-svc-pool-body]');
+				qs.forEach(function (q) {
+					var f = q.funnel || {};
+					var card = S.el('article', { 'class': 'svc-entity-card' }, [
+						S.el('h3', { text: q.title }),
+						S.el('p', { 'class': 'svc-muted', text:
+							t('Suggested: %s · Pending: %s · Approved: %s · Removed: %s · Merged: %s',
+								[f.suggested || 0, f.pending || 0, f.approved || 0, f.removed || 0, f.merged || 0]) })]);
+					if ((q.options || []).length) {
+						var thead = S.el('thead', {}, [S.el('tr', {},
+							[t('Option'), t('Source'), t('Status'), t('Votes'), t('Suggested by')].map(function (h) {
+								return S.el('th', { scope: 'col', text: h });
+							}))]);
+						var tbody = S.el('tbody', {}, q.options.map(function (o) {
+							return S.el('tr', {}, [
+								S.el('td', { 'data-label': t('Option'), text: o.date_value ? o.date_value + ' ' + o.text : o.text }),
+								S.el('td', { 'data-label': t('Source'), text: o.source }),
+								S.el('td', { 'data-label': t('Status') }, [S.badge(o.status === 'approved' ? 'success' : (o.status === 'pending' ? 'warning' : 'muted'), o.status)]),
+								S.el('td', { 'data-label': t('Votes'), text: String(o.votes) }),
+								S.el('td', { 'data-label': t('Suggested by'), text: o.suggester || '–' })]);
+						}));
+						card.appendChild(S.el('table', { 'class': 'svc-table svc-table--cards' }, [thead, tbody]));
+					}
+					body.appendChild(card);
+				});
+			}).catch(function () { /* pool is manager-only — non-managers get no section */ });
+			var actions = mount.querySelector('[data-svc-page-actions]');
+			['csv', 'ods', 'pdf'].forEach(function (fmt) {
+				actions.appendChild(S.el('a', {
+					'class': 'svc-btn',
+					href: S.appBase() + '/api/surveys/' + id + '/export/' + fmt
+				}, [fmt.toUpperCase()]));
+			});
+			/* US close-the-loop: publish what the org decided based on the
+			 * results — participants see that answering had an effect. */
+			actions.appendChild(S.el('button', {
+				'class': 'svc-btn svc-btn--primary', type: 'button',
+				onclick: function () {
+					var body = S.el('textarea', {
+						'class': 'svc-input svc-input--area', rows: '6',
+						id: 'svc-outcome-body', required: 'required', maxlength: '10000'
+					});
+					S.openDialog({
+						title: t('Publish outcome'),
+						body: S.el('div', { 'class': 'svc-form-grid' }, [
+							S.el('p', { 'class': 'svc-muted',
+								text: t('Tell the participants what you decided or changed because of their answers. The outcome is shared with everyone who may see results.') }),
+							S.el('div', { 'class': 'svc-field' }, [
+								S.el('label', { 'for': 'svc-outcome-body', text: t('Outcome text') }),
+								body
+							])
+						]),
+						submitLabel: t('Publish'),
+						onSubmit: function () {
+							if (body.value.trim() === '') { return false; }
+							return S.api('/surveys/' + id + '/outcome', {
+								method: 'POST', json: { body: body.value.trim() }
+							}).then(function () {
+								S.toast('success', t('Outcome published'));
+							});
+						}
+					});
+				}
+			}, [t('Publish outcome')]));
+		},
+
+		participation: function () {
+			var mount = document.querySelector('[data-svc-participation]');
+			var id = mount.getAttribute('data-svc-survey-id');
+			var api = '/surveys/' + id;
+
+			function tile(label, value) {
+				return S.el('article', { 'class': 'svc-stat-tile' }, [
+					S.el('span', { 'class': 'svc-stat-tile__label', text: label }),
+					S.el('span', { 'class': 'svc-stat-tile__value', text: String(value) })]);
+			}
+
+			function badgeFor(status) {
+				var map = { pending: 'muted', sent: 'info', answered: 'success',
+					declined: 'warning', send_failed: 'danger', bounced: 'danger',
+					unsubscribed: 'muted', unused: 'muted', used: 'success', revoked: 'danger' };
+				return S.badge(map[status] || 'muted', status);
+			}
+
+			/* ---- internal assignments: user/group picker, due date, wave ---- */
+			(function () {
+				var host = mount.querySelector('[data-svc-assign-form]');
+				if (!host) { return; }
+				var pickerWrap = directoryPicker(t('Users or groups'), ['users', 'groups']);
+				var dueId = 'svc-assign-due';
+				var due = S.el('input', { 'class': 'svc-input', type: 'datetime-local', id: dueId });
+				var waveId = 'svc-assign-wave';
+				var wave = S.el('select', { 'class': 'svc-input', id: waveId }, [
+					S.el('option', { value: 'full', text: t('Full send-out') }),
+					S.el('option', { value: 'pilot', text: t('Pilot wave (test group first)') })
+				]);
+				var submit = S.el('button', { 'class': 'svc-btn svc-btn--primary', type: 'button' }, [t('Assign')]);
+				var form = S.el('div', { 'class': 'svc-form-grid' }, [
+					pickerWrap.node,
+					S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': dueId, text: t('Due date (optional)') }),
+						due,
+						S.el('p', { 'class': 'svc-hint', text: t('Shown to respondents; reminders go out before this date.') })
+					]),
+					S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': waveId, text: t('Wave') }),
+						wave,
+						S.el('p', { 'class': 'svc-hint', text: t('Pilot waves require a license — test with a small group first.') })
+					]),
+					S.el('div', { 'class': 'svc-form-row' }, [submit])
+				]);
+				host.appendChild(form);
+				submit.addEventListener('click', function () {
+					var sel = pickerWrap.picker.getSelected();
+					if (!sel.length) {
+						S.toast('error', t('Pick at least one user or group.'));
+						return;
+					}
+					var targets = sel.map(function (item) {
+						return { type: item.type, id: item.rawId };
+					});
+					var body = { targets: targets, wave: wave.value };
+					if (due.value) {
+						var d = new Date(due.value);
+						if (!isNaN(d.getTime())) { body.due_at = d.toISOString(); }
+					}
+					submit.disabled = true;
+					S.api(api + '/assignments', { method: 'POST', json: body })
+						.then(function (r) {
+							pickerWrap.picker.clear();
+							due.value = '';
+							S.toast('success', t('Assignments created') + ' (' + (r.created || 0)
+								+ ((r.deduped || 0) ? ' · ' + t('already assigned') + ' ' + r.deduped : '') + ')');
+							location.reload();
+						})
+						.catch(function (e) {
+							submit.disabled = false;
+							fail(e);
+						});
+				});
+			})();
+
+			/* ---- turnout tiles + matrix ---- */
+			S.api(api + '/participation').then(function (r) {
+				var strip = mount.querySelector('[data-svc-matrix]');
+				var to = r.turnout || {};
+				strip.appendChild(tile(t('Invited'), to.assigned || 0));
+				strip.appendChild(tile(t('Answered'), to.answered || 0));
+				strip.appendChild(tile(t('Pending'), to.pending || 0));
+				strip.appendChild(tile(t('Declined'), to.declined || 0));
+				if (to.participation_pct !== null && to.participation_pct !== undefined) {
+					strip.appendChild(tile(t('Turnout'), to.participation_pct + '%'));
+				}
+				if (to.quorum_met !== null && to.quorum_met !== undefined) {
+					strip.appendChild(tile(t('Quorum'), to.quorum_met ? t('Met') : t('Not met')));
+				}
+				var rows = r.matrix || [];
+				mount.querySelector('[data-svc-matrix-empty]').hidden = rows.length !== 0;
+				if (rows.length) {
+					var head = ['Channel', 'Participant', 'Status', 'Wave', 'Invited', 'Answered', 'Reminders'];
+					var thead = S.el('thead', {}, [S.el('tr', {}, head.map(function (h) {
+						return S.el('th', { scope: 'col', text: t(h) });
+					}))]);
+					var tbody = S.el('tbody', {}, rows.map(function (m) {
+						return S.el('tr', {}, [
+							S.el('td', { 'data-label': t('Channel'), text: m.channel || '—' }),
+							S.el('td', { 'data-label': t('Participant'), text: m.uid || t('Guest') }),
+							S.el('td', { 'data-label': t('Status') }, [badgeFor(m.status || 'pending')]),
+							S.el('td', { 'data-label': t('Wave'), text: m.wave || '—' }),
+							S.el('td', { 'data-label': t('Invited'), text: S.fmtDateTime(m.invited_at) }),
+							S.el('td', { 'data-label': t('Answered'), text: S.fmtDateTime(m.answered_at) }),
+							S.el('td', { 'data-label': t('Reminders'), text: String(m.reminded_count || 0) })]);
+					}));
+					mount.querySelector('[data-svc-matrix-table]').appendChild(
+						S.el('div', { 'class': 'table-container' }, [
+							S.el('table', { 'class': 'svc-table svc-table--responsive' }, [thead, tbody])]));
+				}
+			}).catch(fail);
+
+			/* ---- share links ---- */
+			var linksUl = mount.querySelector('[data-svc-links]');
+			var linksEmpty = mount.querySelector('[data-svc-links-empty]');
+			function linkUrlKey(linkId) { return 'svc_link_url_' + id + '_' + linkId; }
+
+			function loadLinks() {
+				linksUl.innerHTML = '';
+				S.api(api + '/sharelinks').then(function (r) {
+					var links = r.links || [];
+					linksEmpty.hidden = links.length !== 0;
+					links.forEach(function (l) {
+						var url = sessionStorage.getItem(linkUrlKey(l.id));
+						var actions = [S.el('button', {
+							'class': 'svc-btn svc-btn--danger', type: 'button',
+							onclick: function () { revokeLink(l); }
+						}, [t('Revoke')])];
+						if (url && !l.revoked) {
+							actions.unshift(S.el('button', {
+								'class': 'svc-btn', type: 'button',
+								onclick: function () { poster(l, url); }
+							}, [t('QR poster')]));
+							if ((l.allowed_domains || []).length > 0) {
+								actions.unshift(S.el('button', {
+									'class': 'svc-btn', type: 'button',
+									onclick: function () { embedSnippet(url); }
+								}, [t('Embed')]));
+							}
+						}
+						linksUl.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+							S.el('p', {}, [
+								S.el('strong', { text: l.label || t('Share link') }), ' ',
+								l.revoked ? badgeFor('revoked') : S.badge(l.kiosk ? 'info' : 'success', l.kiosk ? t('Kiosk') : t('Active'))
+							]),
+							S.el('p', { 'class': 'svc-muted', text: t('Created') + ' ' + S.fmtDateTime(l.created_at)
+								+ (l.expires_at ? ' · ' + t('Expires') + ' ' + S.fmtDateTime(l.expires_at) : '') }),
+							url ? S.el('p', { 'class': 'svc-muted svc-mono', text: url }) : null,
+							S.el('div', { 'class': 'svc-entity-card__actions' }, actions)]));
+					});
+				}).catch(fail);
+			}
+
+			function embedSnippet(url) {
+				var base = location.origin + S.appBase() + '/embed.js';
+				function snippet(variant) {
+					var attrs = variant === 'tab' ? ' data-variant="tab" data-label="Feedback"' : '';
+					return '<script src="' + base + '" data-src="' + url + '"' + attrs + ' async><\/script>';
+				}
+				function snippetRow(label, code) {
+					var ta = S.el('textarea', {
+						'class': 'svc-input', readonly: true, rows: '3',
+						'aria-label': label
+					});
+					ta.value = code;
+					var copyBtn = S.el('button', {
+						'class': 'svc-btn svc-btn--secondary', type: 'button',
+						text: t('Copy'),
+						onclick: function () {
+							ta.select();
+							navigator.clipboard.writeText(ta.value).then(function () {
+								S.toast('success', t('Copied'));
+							}).catch(function () { ta.select(); });
+						}
+					});
+					return S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'class': 'svc-label', text: label }),
+						ta, copyBtn
+					]);
+				}
+				S.openDialog({
+					title: t('Embed this survey'),
+					wide: true,
+					body: S.el('div', { 'class': 'svc-form-grid' }, [
+						S.el('p', { 'class': 'svc-muted', text: t('Paste one of these snippets into your website. The survey only loads on the domains you allowed.') }),
+						snippetRow(t('Inline embed'), snippet('inline')),
+						snippetRow(t('Floating feedback tab'), snippet('tab'))
+					]),
+					submitLabel: t('Done')
+				});
+			}
+
+			function poster(l, url) {
+				S.download(api + '/sharelinks/' + l.id + '/qr', { method: 'POST', json: { url: url } })
+					.then(function (blob) { S.saveBlob(blob, 'surveycheck-' + id + '-poster.svg'); })
+					.catch(fail);
+			}
+
+			function revokeLink(l) {
+				S.confirmDialog(t('Revoke share link'),
+					t('The link stops working immediately. Guests already on the page can finish, nobody new can start.'))
+					.then(function (ok) {
+						if (!ok) return;
+						S.api(api + '/sharelinks/' + l.id, { method: 'DELETE' }).then(loadLinks).catch(fail);
+					});
+			}
+
+			mount.querySelector('[data-svc-link-create]').addEventListener('click', function () {
+				var grid = S.el('div', { 'class': 'svc-form-grid' }, [
+					S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'class': 'svc-label', 'for': 'svc-link-label', text: t('Label (optional)') }),
+						S.el('input', { 'class': 'svc-input', type: 'text', id: 'svc-link-label',
+							name: 'label', maxlength: '120', placeholder: t('e.g. Poster in the lobby') })
+					]),
+					S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'class': 'svc-label', 'for': 'svc-link-expires', text: t('Expires at (optional)') }),
+						S.el('input', { 'class': 'svc-input', type: 'datetime-local', id: 'svc-link-expires', name: 'expires_at' }),
+						S.el('p', { 'class': 'svc-hint', text: t('Empty = the link never expires.') })
+					]),
+					S.el('div', { 'class': 'svc-field svc-field--inline' }, [
+						S.el('label', { 'class': 'svc-choice' }, [
+							S.el('input', { type: 'checkbox', name: 'kiosk', value: '1' }),
+							S.el('span', { 'class': 'svc-choice__label', text: t('Kiosk mode — the page resets for the next person after each submit') })
+						])
+					]),
+					S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'class': 'svc-label', 'for': 'svc-link-domains', text: t('Allowed embed domains (optional)') }),
+						S.el('input', { 'class': 'svc-input', type: 'text', id: 'svc-link-domains', name: 'allowed_domains',
+							placeholder: 'example.org, www.example.org' }),
+						S.el('p', { 'class': 'svc-hint', text: t('Comma-separated hostnames. Only these sites may embed this survey. Embeds require a license.') })
+					])
+				]);
+				S.openDialog({
+					title: t('Create share link'),
+					body: grid,
+					submitLabel: t('Create'),
+					onSubmit: function (fd) {
+						var body = { label: String(fd.get('label') || '').trim() };
+						var exp = String(fd.get('expires_at') || '').trim();
+						if (exp !== '') {
+							var d = new Date(exp);
+							if (!isNaN(d.getTime())) { body.expires_at = d.toISOString(); }
+						}
+						if (fd.get('kiosk')) { body.kiosk = true; }
+						var domains = String(fd.get('allowed_domains') || '')
+							.split(',').map(function (x) { return x.trim(); })
+							.filter(function (x) { return x !== ''; });
+						if (domains.length) { body.allowed_domains = domains; }
+						return S.api(api + '/sharelinks', { method: 'POST', json: body })
+							.then(function (r) {
+								sessionStorage.setItem(linkUrlKey(r.link_id), r.url);
+								showLinkOnce(r.url);
+								loadLinks();
+							});
+					}
+				});
+			});
+			loadLinks();
+
+			function showLinkOnce(url) {
+				S.openDialog({
+					title: t('Share link created'),
+					body: S.el('div', {}, [
+						S.el('p', { 'class': 'svc-dialog__text', text: t('Copy the link now — it is only shown once.') }),
+						S.el('input', { 'class': 'svc-input svc-mono', type: 'text', readonly: true,
+							value: url, onclick: function () { this.select(); },
+							'aria-label': t('Share link URL') })
+					]),
+					submitLabel: t('Done'),
+					onSubmit: function () {}
+				});
+			}
+
+			/* ---- invitations ---- */
+			var invUl = mount.querySelector('[data-svc-invites]');
+			var invEmpty = mount.querySelector('[data-svc-invites-empty]');
+			function loadInvites() {
+				invUl.innerHTML = '';
+				S.api(api + '/invitations').then(function (r) {
+					var invs = r.invitations || [];
+					invEmpty.hidden = invs.length !== 0;
+					invs.forEach(function (i) {
+						invUl.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+							S.el('p', {}, [S.el('strong', { text: i.email }), ' ', badgeFor(i.status)]),
+							S.el('p', { 'class': 'svc-muted', text:
+								(i.sent_at ? t('Sent') + ' ' + S.fmtDateTime(i.sent_at) : t('Not sent yet'))
+								+ (i.wave ? ' · ' + t('Wave') + ' ' + i.wave : '')
+								+ (i.answered_at ? ' · ' + t('Answered') + ' ' + S.fmtDateTime(i.answered_at) : '') })]));
+					});
+				}).catch(fail);
+			}
+
+			mount.querySelector('[data-svc-inv-create]').addEventListener('click', function () {
+				var emails = mount.querySelector('[data-svc-inv-emails]').value
+					.split(/[\n,;]+/).map(function (e) { return e.trim(); })
+					.filter(function (e) { return e !== ''; });
+				var bad = emails.filter(function (e) { return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); });
+				if (emails.length === 0 || bad.length) {
+					S.markFieldError(mount.querySelector('[data-svc-inv-emails]'),
+						emails.length === 0 ? t('Enter at least one address')
+							: t('Invalid address') + ': ' + bad[0]);
+					return;
+				}
+				S.clearFieldError(mount.querySelector('[data-svc-inv-emails]'));
+				var send = mount.querySelector('[data-svc-inv-send]').checked;
+				var waveEl = mount.querySelector('[data-svc-inv-wave]');
+				var afterEl = mount.querySelector('[data-svc-inv-sendafter]');
+				var invBody = {
+					recipients: emails.map(function (e) { return { email: e }; }),
+					send: send,
+					wave: waveEl ? waveEl.value : 'full'
+				};
+				if (afterEl && afterEl.value) {
+					var ad = new Date(afterEl.value);
+					if (!isNaN(ad.getTime())) { invBody.send_after = ad.toISOString(); }
+				}
+				S.api(api + '/invitations', { method: 'POST', json: invBody })
+					.then(function (r) {
+						mount.querySelector('[data-svc-inv-emails]').value = '';
+						S.toast('success', t('Invitations added') + ' (' + (r.created || 0) +
+							((r.deduped || r.suppressed || r.invalid)
+								? ' · ' + t('skipped') + ' ' + ((r.deduped || 0) + (r.suppressed || 0) + (r.invalid || 0)) : '') + ')');
+						loadInvites();
+					}).catch(fail);
+			});
+			loadInvites();
+
+			/* ---- voting codes ---- */
+			var codesOut = mount.querySelector('[data-svc-codes-out]');
+			var codesList = mount.querySelector('[data-svc-codes-list]');
+			var lastBatch = null;
+			mount.querySelector('[data-svc-codes-mint]').addEventListener('click', function () {
+				var count = parseInt(mount.querySelector('[data-svc-codes-count]').value, 10);
+				if (!(count >= 1 && count <= 10000)) { S.toast('error', t('Pick a count between 1 and 10,000')); return; }
+				S.api(api + '/votecodes', { method: 'POST', json: { count: count } })
+					.then(function (r) {
+						lastBatch = r.batch_id;
+						codesList.value = (r.codes || []).join('\n');
+						codesOut.hidden = false;
+						S.toast('success', t('Codes minted — copy them now, they are shown only once'));
+					}).catch(fail);
+			});
+			mount.querySelector('[data-svc-codes-copy]').addEventListener('click', function () {
+				codesList.select();
+				(navigator.clipboard ? navigator.clipboard.writeText(codesList.value)
+					: Promise.reject()).then(function () {
+						S.toast('success', t('Copied'));
+					}).catch(function () { document.execCommand('copy'); S.toast('success', t('Copied')); });
+			});
+			mount.querySelector('[data-svc-codes-print]').addEventListener('click', function () {
+				document.body.classList.add('svc-print-codes');
+				window.print();
+				window.setTimeout(function () { document.body.classList.remove('svc-print-codes'); }, 500);
+			});
+			mount.querySelector('[data-svc-codes-revoke]').addEventListener('click', function () {
+				if (!lastBatch) return;
+				S.confirmDialog(t('Revoke this batch'),
+					t('All codes from this batch stop working immediately.'), { confirmLabel: t('Revoke') })
+					.then(function (ok) {
+						if (!ok) return;
+						S.api(api + '/votecodes/' + lastBatch, { method: 'DELETE' })
+							.then(function () { codesOut.hidden = true; codesList.value = ''; lastBatch = null; })
+							.catch(fail);
+					});
+			});
+		},
+
+		moderation: function () {
+			var mount = document.querySelector('[data-svc-moderation]');
+			var id = mount.getAttribute('data-svc-survey-id');
+			var list = mount.querySelector('[data-svc-mod-queue]');
+			var empty = mount.querySelector('[data-svc-mod-empty]');
+			function load() {
+				list.innerHTML = '';
+				S.api('/surveys/' + id + '/moderation').then(function (r) {
+					var q = r.queue || [];
+					empty.hidden = q.length !== 0;
+					q.forEach(function (o) {
+						var mergeSel = S.el('select', { 'class': 'svc-input', 'aria-label': t('Merge into option') });
+						mergeSel.appendChild(S.el('option', { value: '', text: t('Merge into…') }));
+						(r.approved || []).filter(function (a) { return a.question_id === o.question_id; }).forEach(function (a) {
+							mergeSel.appendChild(S.el('option', { value: String(a.id), text: a.text || ('#' + a.id) }));
+						});
+						var li = S.el('li', { 'class': 'svc-entity-card' }, [
+							S.el('p', { text: o.text || '' }),
+							S.el('div', { 'class': 'svc-entity-card__actions' }, [
+								S.el('button', { 'class': 'svc-btn svc-btn--primary', type: 'button', onclick: function () { act(o.id, 'approve'); } }, [t('Approve')]),
+								S.el('button', { 'class': 'svc-btn', type: 'button', onclick: function () { act(o.id, 'reject'); } }, [t('Reject')]),
+								mergeSel,
+								S.el('button', { 'class': 'svc-btn', type: 'button', onclick: function () {
+									if (mergeSel.value === '') { fail({ error: t('Pick the option to merge into first.') }); return; }
+									act(o.id, 'merge', parseInt(mergeSel.value, 10));
+								} }, [t('Merge')])
+							])]);
+						list.appendChild(li);
+					});
+				}).catch(fail);
+			}
+			function act(optionId, action, mergeTarget) {
+				var body = { action: action };
+				if (mergeTarget) { body.merge_target = mergeTarget; }
+				S.api('/surveys/' + id + '/moderation/' + optionId, { method: 'POST', json: body }).then(load).catch(fail);
+			}
+			load();
+		},
+
+		answer: function () {
+			var mount = document.querySelector('[data-svc-answer]');
+			var pid = mount.getAttribute('data-svc-participation-id');
+			mount.innerHTML = '';
+			S.api('/answer/' + pid).then(function (r) {
+				var a = r.answer || {};
+				var form = S.el('form', { 'class': 'svc-ballot' });
+				form.appendChild(S.el('h2', { text: a.survey.title }));
+				if (a.survey.description) { form.appendChild(S.el('p', { 'class': 'svc-muted', text: a.survey.description })); }
+				(a.questions || []).forEach(function (q) {
+					if (q.type === 'info') { return; }
+					var fs = S.el('fieldset', { 'class': 'svc-q__body' });
+					fs.appendChild(S.el('legend', { 'class': 'svc-q__title', text: q.title + (q.required ? ' *' : '') }));
+					if (q.type === 'text_long') {
+						fs.appendChild(S.el('textarea', { 'class': 'svc-input svc-input--area', name: 'a_' + q.id, rows: '5', required: q.required ? 'required' : null }));
+					} else if (q.type === 'text_short') {
+						fs.appendChild(S.el('input', { 'class': 'svc-input', name: 'a_' + q.id, required: q.required ? 'required' : null }));
+					} else if (q.type === 'rating' || q.type === 'nps') {
+						var max = q.type === 'nps' ? 10 : ((q.payload && q.payload.max) || 5);
+						var row = S.el('div', { 'class': 'svc-rating', role: 'radiogroup' });
+						for (var i = (q.type === 'nps' ? 0 : 1); i <= max; i++) {
+							row.appendChild(S.el('label', { 'class': 'svc-choice' }, [
+								S.el('input', { type: 'radio', name: 'a_' + q.id, value: String(i), required: q.required ? 'required' : null }),
+								S.el('span', { 'class': 'svc-choice__label', text: String(i) })]));
+						}
+						fs.appendChild(row);
+					} else if (q.type === 'likert') {
+						var rows = (q.payload && q.payload.rows) || [];
+						var lscale = (q.payload && q.payload.scale) || [];
+						rows.forEach(function (rowDef) {
+							var lrow = S.el('div', { 'class': 'svc-sched-row' });
+							lrow.appendChild(S.el('span', { 'class': 'svc-sched-row__label', text: rowDef.text }));
+							var cells = S.el('span', { 'class': 'svc-sched-row__choices', role: 'radiogroup' });
+							lscale.forEach(function (col) {
+								cells.appendChild(S.el('label', { 'class': 'svc-choice' }, [
+									S.el('input', { type: 'radio', name: 'a_' + q.id + '_' + rowDef.id, value: String(col.id), required: q.required ? 'required' : null }),
+									S.el('span', { 'class': 'svc-choice__label', text: col.text })]));
+							});
+							lrow.appendChild(cells);
+							fs.appendChild(lrow);
+						});
+					} else if (q.type === 'date') {
+						fs.appendChild(S.el('input', { 'class': 'svc-input', type: 'date', name: 'a_' + q.id, required: q.required ? 'required' : null }));
+					} else if (q.type === 'consent') {
+						fs.appendChild(S.el('label', { 'class': 'svc-choice' }, [
+							S.el('input', { type: 'checkbox', name: 'a_' + q.id, value: '1', required: q.required ? 'required' : null }),
+							S.el('span', { 'class': 'svc-choice__label', text: (q.payload && (q.payload.text || q.payload.label)) || t('I consent') })]));
+					} else if (q.type === 'suggest_schedule') {
+						((q.payload && q.payload.options) || []).forEach(function (o) {
+							var row = S.el('div', { 'class': 'svc-sched-row' });
+							row.appendChild(S.el('span', { 'class': 'svc-sched-row__label', text: o.text }));
+							var opts = S.el('span', { 'class': 'svc-sched-row__choices', role: 'radiogroup' });
+							[['yes', t('Yes')], ['ifneeded', t('If needed')], ['no', t('No')]].forEach(function (pr) {
+								opts.appendChild(S.el('label', { 'class': 'svc-choice' }, [
+									S.el('input', { type: 'radio', name: 'a_' + q.id + '_' + o.id, value: pr[0], required: q.required ? 'required' : null }),
+									S.el('span', { 'class': 'svc-choice__label', text: pr[1] })]));
+							});
+							row.appendChild(opts);
+							fs.appendChild(row);
+						});
+					} else if (q.type === 'single' || q.type === 'multi' || q.type === 'suggest_choice') {
+						var multi = q.type !== 'single';
+						((q.payload && q.payload.options) || []).forEach(function (o) {
+							fs.appendChild(S.el('label', { 'class': 'svc-choice' }, [
+								S.el('input', { type: multi ? 'checkbox' : 'radio', name: 'a_' + q.id, value: String(o.id) }),
+								S.el('span', { 'class': 'svc-choice__label', text: o.text })]));
+						});
+					}
+					form.appendChild(fs);
+				});
+				var idem = 'i-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
+				var draftKey = 'svc-draft-' + pid;
+				var anonymous = a.survey.tier === 'anonymous';
+
+				function collect() {
+					var answers = {};
+					(a.questions || []).forEach(function (q) {
+						if (q.type === 'info') { return; }
+						if (q.type === 'multi' || q.type === 'suggest_choice') {
+							var ids = Array.prototype.map.call(
+								form.querySelectorAll('input[name="a_' + q.id + '"]:checked'),
+								function (c) { return c.value; });
+							if (ids.length) { answers[q.id] = { option_ids: ids }; }
+						} else if (q.type === 'suggest_schedule' || q.type === 'likert') {
+							var cellKey = q.type === 'likert' ? 'rows' : 'votes';
+							var cells = {};
+							Array.prototype.forEach.call(
+								form.querySelectorAll('input[name^="a_' + q.id + '_"]:checked'),
+								function (c) { cells[c.name.substring(('a_' + q.id + '_').length)] = c.value; });
+							if (Object.keys(cells).length) { answers[q.id] = {}; answers[q.id][cellKey] = cells; }
+						} else if (q.type === 'single') {
+							var c = form.querySelector('input[name="a_' + q.id + '"]:checked');
+							if (c) { answers[q.id] = { option_id: c.value }; }
+						} else if (q.type === 'rating' || q.type === 'nps') {
+							var rc = form.querySelector('input[name="a_' + q.id + '"]:checked');
+							if (rc) { answers[q.id] = { value: parseInt(rc.value, 10) }; }
+						} else if (q.type === 'consent') {
+							var cc = form.querySelector('input[name="a_' + q.id + '"]:checked');
+							if (cc) { answers[q.id] = { accepted: true }; }
+						} else {
+							var inp = form.querySelector('[name="a_' + q.id + '"]');
+							if (inp && inp.value !== '') {
+								answers[q.id] = q.type === 'date' ? { date: inp.value } : { text: inp.value };
+							}
+						}
+					});
+					return answers;
+				}
+
+				function mark(name, value) {
+					var inp = form.querySelector('input[name="' + name + '"][value="' + value + '"]');
+					if (inp) { inp.checked = true; }
+				}
+
+				/* US-023 pause/resume — server draft (non-anonymous) or
+				 * browser-only draft (anonymous tier never touches the server). */
+				var saved = a.draft;
+				if (!saved && anonymous) {
+					try { saved = JSON.parse(sessionStorage.getItem(draftKey) || 'null'); } catch (e) { saved = null; }
+				}
+				if (saved) {
+					(a.questions || []).forEach(function (q) {
+						var v = saved[q.id];
+						if (!v) { return; }
+						if (q.type === 'multi' || q.type === 'suggest_choice') {
+							(v.option_ids || []).forEach(function (id) { mark('a_' + q.id, id); });
+						} else if (q.type === 'single') {
+							mark('a_' + q.id, v.option_id);
+						} else if (q.type === 'suggest_schedule' || q.type === 'likert') {
+							var cells = v[q.type === 'likert' ? 'rows' : 'votes'] || {};
+							Object.keys(cells).forEach(function (rowId) {
+								mark('a_' + q.id + '_' + rowId, cells[rowId]);
+							});
+						} else if (q.type === 'rating' || q.type === 'nps') {
+							mark('a_' + q.id, v.value);
+						} else if (q.type === 'consent') {
+							var cc = form.querySelector('input[name="a_' + q.id + '"]');
+							if (cc) { cc.checked = v.accepted === true; }
+						} else {
+							var inp = form.querySelector('[name="a_' + q.id + '"]');
+							if (inp) { inp.value = v[q.type === 'date' ? 'date' : 'text'] || ''; }
+						}
+					});
+				}
+
+				var amendInput = null;
+				if (anonymous && a.survey.allow_change && a.status === 'answered') {
+					var amendField = S.el('div', { 'class': 'svc-field' });
+					amendInput = S.el('input', { 'class': 'svc-input', id: 'svc-amend-key', type: 'text',
+						autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: 'required', maxlength: '80' });
+					amendField.appendChild(S.el('label', { 'class': 'svc-label', 'for': 'svc-amend-key', text: t('Change key') }));
+					amendField.appendChild(amendInput);
+					amendField.appendChild(S.el('p', { 'class': 'svc-hint',
+						text: t('Enter the change key shown after your first submission to update your response.') }));
+					form.appendChild(amendField);
+				}
+
+				var actions = S.el('div', { 'class': 'svc-page-actions' });
+				actions.appendChild(S.el('button', { 'class': 'svc-btn svc-btn--primary svc-btn--lg', type: 'submit' }, [t('Submit response')]));
+				if (anonymous) {
+					form.addEventListener('change', function () {
+						try { sessionStorage.setItem(draftKey, JSON.stringify(collect())); } catch (e) { /* storage full/denied */ }
+					});
+					actions.appendChild(S.el('p', { 'class': 'svc-hint',
+						text: t('Your progress is kept in this browser only.') }));
+				} else {
+					actions.appendChild(S.el('button', { 'class': 'svc-btn', type: 'button' }, [t('Save draft')]));
+					actions.lastChild.addEventListener('click', function () {
+						S.api('/answer/' + pid + '/draft', { method: 'PUT', json: { answers: collect() } })
+							.then(function () { S.toast('success', t('Draft saved.')); })
+							.catch(fail);
+					});
+				}
+				form.appendChild(actions);
+				form.addEventListener('submit', function (ev) {
+					ev.preventDefault();
+					// UX-4 honest submit: disable + busy while in flight; failure
+					// re-enables with answers intact (form is never torn down).
+					var submitBtn = actions.querySelector('button[type="submit"]');
+					if (submitBtn) {
+						submitBtn.disabled = true;
+						submitBtn.setAttribute('aria-busy', 'true');
+						submitBtn.textContent = t('Sending…');
+					}
+					var payload = { answers: collect(), idem_key: idem };
+					if (amendInput) { payload.amend_key = amendInput.value.trim(); }
+					S.api('/answer/' + pid + '/submit', { method: 'POST', json: payload })
+						.then(function (r) {
+							try { sessionStorage.removeItem(draftKey); } catch (e) { /* noop */ }
+							mount.innerHTML = '';
+							var card = S.el('div', { 'class': 'svc-entity-card' });
+							card.appendChild(S.el('p', { text: t('Thank you — your response has been recorded.') }));
+							if (r && r.amend_key) {
+								card.appendChild(S.el('label', { 'class': 'svc-label', 'for': 'svc-amend-key-copy', text: t('Your change key') }));
+								card.appendChild(S.el('input', { 'class': 'svc-input', id: 'svc-amend-key-copy', type: 'text',
+									readonly: 'readonly', value: r.amend_key }));
+								card.appendChild(S.el('p', { 'class': 'svc-hint',
+									text: t('Save this key now. It is shown once and is required if you want to change your response later.') }));
+							}
+							mount.appendChild(card);
+						}).catch(function (e) {
+							if (submitBtn) {
+								submitBtn.disabled = false;
+								submitBtn.removeAttribute('aria-busy');
+								submitBtn.textContent = t('Submit response');
+							}
+							fail(e);
+						});
+				});
+				mount.appendChild(form);
+			}).catch(fail);
+		},
+
+		settings: function () {
+			var mount = document.querySelector('[data-svc-settings]');
+			if (!mount || mount.hasAttribute('data-svc-settings-locked')) { return; }
+			var actions = mount.querySelector('[data-svc-page-actions]');
+			var state = null;
+			var directoryPickers = {};
+			var surfaceRows = [];
+			S.api('/admin/settings').then(function (r) {
+				state = r.settings;
+				renderAccess(state.access);
+				renderFlags(state.flags);
+				renderRetention(state.retention);
+				renderAdmins(state.admins);
+				var save = S.el('button', { 'class': 'svc-btn svc-btn--primary', type: 'button' }, [t('Save settings')]);
+				save.addEventListener('click', saveAll);
+				actions.appendChild(save);
+			}).catch(fail);
+
+			S.api('/admin/surfaces').then(function (r) {
+				var list = mount.querySelector('[data-svc-surfaces-list]');
+				surfaceRows = r.surfaces || [];
+				populateMassRevokeOptions();
+				surfaceRows.forEach(function (s) {
+					list.appendChild(S.el('div', { 'class': 'svc-entity-card' }, [
+						S.el('strong', { text: s.label || ('Link #' + s.id) }),
+						S.el('span', { 'class': 'svc-muted', text: ' · survey ' + s.survey_id + (s.embeddable ? ' · embed' : '') })]));
+				});
+			}).catch(fail);
+
+			renderOptouts();
+			renderErasure();
+			renderMassRevoke();
+			renderLicense();
+			renderThemes();
+
+			/* ---------- license surface ----------
+			 * Endpoint-driven: the panel reads its REST endpoints from data
+			 * attributes on the section. When the admin license API is not
+			 * present in this build, the panel says so honestly instead of
+			 * faking a state. Contract (family-canonical):
+			 *   GET    {status}   → {license|null, seats?{used,limit}}
+			 *   POST   {apply}    {license_key}
+			 *   POST   {clear}    (or DELETE {clear})
+			 */
+			function renderLicense() {
+				var panel = mount.querySelector('[data-svc-license]');
+				if (!panel) { return; }
+				var epStatus = panel.getAttribute('data-endpoint-status');
+				var epApply = panel.getAttribute('data-endpoint-apply');
+				var epClear = panel.getAttribute('data-endpoint-clear');
+				var statusHost = panel.querySelector('[data-svc-license-status]');
+				var form = panel.querySelector('[data-svc-license-form]');
+				var keyInput = panel.querySelector('[data-svc-license-key]');
+				var applyBtn = panel.querySelector('[data-svc-license-apply]');
+				var clearBtn = panel.querySelector('[data-svc-license-clear]');
+				var state = { available: false };
+
+				function renderStatus(data) {
+					statusHost.innerHTML = '';
+					var lic = data ? data.license : null;
+					var strip = S.el('section', { 'class': 'svc-stat-strip' });
+					var active = lic && lic.active === true;
+					strip.appendChild(S.el('article', { 'class': 'svc-stat-tile' }, [
+						S.el('span', { 'class': 'svc-stat-tile__label', text: t('Status') }),
+						S.el('span', { 'class': 'svc-stat-tile__value' }, [
+							S.badge(lic ? (active ? 'success' : 'warn') : 'neutral',
+								lic ? (active ? t('Active') : t('Expired or invalid')) : t('No license'))
+						])
+					]));
+					if (lic && lic.validUntil) {
+						strip.appendChild(S.el('article', { 'class': 'svc-stat-tile' }, [
+							S.el('span', { 'class': 'svc-stat-tile__label', text: t('Valid until') }),
+							S.el('span', { 'class': 'svc-stat-tile__value', text: S.fmtDate(lic.validUntil) })
+						]));
+					}
+					if (lic && lic.customerId) {
+						strip.appendChild(S.el('article', { 'class': 'svc-stat-tile' }, [
+							S.el('span', { 'class': 'svc-stat-tile__label', text: t('Customer') }),
+							S.el('span', { 'class': 'svc-stat-tile__value', text: lic.customerId })
+						]));
+					}
+					var seats = data && data.seats ? data.seats
+						: (lic && typeof lic.seats === 'number' ? { used: null, limit: lic.seats } : null);
+					if (seats && typeof seats.limit === 'number' && seats.limit > 0) {
+						var pct = typeof seats.used === 'number'
+							? Math.min(100, Math.round(100 * seats.used / seats.limit)) : 0;
+						var meterTile = S.el('article', { 'class': 'svc-stat-tile' }, [
+							S.el('span', { 'class': 'svc-stat-tile__label', text: t('Author/manager seats') }),
+							S.el('span', { 'class': 'svc-stat-tile__value',
+								text: (typeof seats.used === 'number' ? seats.used : '–') + ' / ' + seats.limit }),
+							S.el('div', {
+								'class': 'svc-meter', role: 'meter',
+								'aria-valuemin': '0', 'aria-valuemax': String(seats.limit),
+								'aria-valuenow': String(typeof seats.used === 'number' ? seats.used : 0),
+								'aria-label': t('Seats in use')
+							}, [S.el('div', { 'class': 'svc-meter__fill', style: 'width:' + pct + '%' })])
+						]);
+						strip.appendChild(meterTile);
+					}
+					statusHost.appendChild(strip);
+					clearBtn.hidden = !lic;
+				}
+
+				S.api(epStatus).then(function (data) {
+					state.available = true;
+					form.hidden = false;
+					renderStatus(data);
+				}).catch(function () {
+					statusHost.innerHTML = '';
+					statusHost.appendChild(S.el('p', { 'class': 'svc-muted',
+						text: t('The license management API is not available in this build yet. Licenses can already be required by feature gates; applying keys here activates once the endpoint ships.') }));
+				});
+
+				applyBtn.addEventListener('click', function () {
+					var key = keyInput.value.trim();
+					if (key === '') {
+						S.markFieldError(keyInput, t('Paste the license key first.'));
+						return;
+					}
+					S.clearFieldError(keyInput);
+					applyBtn.disabled = true;
+					S.api(epApply, { method: 'POST', json: { license_key: key } })
+						.then(function () {
+							keyInput.value = '';
+							S.toast('success', t('License applied'));
+							return S.api(epStatus).then(renderStatus);
+						})
+						.catch(function (e) {
+							if (e && e.status === 404) {
+								S.toast('error', t('The license API is not available in this build yet.'));
+							} else { fail(e); }
+						})
+						.then(function () { applyBtn.disabled = false; });
+				});
+				clearBtn.addEventListener('click', function () {
+					S.confirmDialog(t('Remove license'),
+						t('Paid features switch off immediately. No data is lost.'))
+						.then(function (ok) {
+							if (!ok) { return; }
+							S.api(epClear, { method: 'POST', json: {} })
+								.then(function () {
+									S.toast('success', t('License removed'));
+									return S.api(epStatus).then(renderStatus);
+								})
+								.catch(function () {
+									// some backends expose DELETE instead of POST-clear
+									S.api(epClear, { method: 'DELETE' })
+										.then(function () {
+											S.toast('success', t('License removed'));
+											return S.api(epStatus).then(renderStatus);
+										})
+										.catch(fail);
+								});
+						});
+				});
+			}
+
+			/* ---------- org themes ---------- */
+			function renderThemes() {
+				var host = mount.querySelector('[data-svc-themes]');
+				if (!host) { return; }
+				host.innerHTML = '';
+				var COLOR_KEYS = [
+					['bg', t('Page background')], ['surface', t('Card surface')],
+					['text', t('Text')], ['muted', t('Muted text')],
+					['primary', t('Primary buttons')], ['on_primary', t('Text on primary')],
+					['border', t('Borders')], ['accent', t('Accent')],
+					['danger', t('Danger')], ['danger_text', t('Text on danger')]
+				];
+				var PRESET_NAMES = {
+					cloud: t('Nextcloud Cloud'), forest: t('Forest'), slate: t('Slate'),
+					sun: t('Sun'), night: t('Night (high-contrast dark)'),
+					paper: t('Paper (print-first)'), berry: t('Berry')
+				};
+				/* token defaults mirror the server-side cloud preset — the
+				 * server re-validates everything, these are only form seeds */
+				var PRESETS = {
+					cloud: { bg: '#f5f7fa', surface: '#ffffff', text: '#1f2937', muted: '#57606a', primary: '#00679e', on_primary: '#ffffff', border: '#d0d7de', accent: '#00679e', danger: '#cf222e', danger_text: '#ffffff', radius: '10px', font: 'system' },
+					forest: { bg: '#f2f6f2', surface: '#ffffff', text: '#1a2e1a', muted: '#4a5d4a', primary: '#1b5e20', on_primary: '#ffffff', border: '#cfd8cf', accent: '#1b5e20', danger: '#b71c1c', danger_text: '#ffffff', radius: '10px', font: 'system' },
+					slate: { bg: '#f1f5f9', surface: '#ffffff', text: '#0f172a', muted: '#475569', primary: '#334155', on_primary: '#ffffff', border: '#cbd5e1', accent: '#334155', danger: '#b91c1c', danger_text: '#ffffff', radius: '8px', font: 'system' },
+					sun: { bg: '#fffbf0', surface: '#ffffff', text: '#292524', muted: '#57534e', primary: '#92400e', on_primary: '#ffffff', border: '#e7e0cf', accent: '#92400e', danger: '#b91c1c', danger_text: '#ffffff', radius: '12px', font: 'system' },
+					night: { bg: '#0b1220', surface: '#131c30', text: '#f4f7fb', muted: '#b8c4d6', primary: '#7ab3ff', on_primary: '#0b1220', border: '#2a3a57', accent: '#7ab3ff', danger: '#ff8a8a', danger_text: '#0b1220', radius: '10px', font: 'system' },
+					paper: { bg: '#ffffff', surface: '#ffffff', text: '#111111', muted: '#444444', primary: '#1a1a1a', on_primary: '#ffffff', border: '#999999', accent: '#1a1a1a', danger: '#8b0000', danger_text: '#ffffff', radius: '2px', font: 'serif' },
+					berry: { bg: '#faf5f8', surface: '#ffffff', text: '#2b1a26', muted: '#635060', primary: '#8e1065', on_primary: '#ffffff', border: '#e3cfdd', accent: '#8e1065', danger: '#b91c1c', danger_text: '#ffffff', radius: '14px', font: 'system' }
+				};
+
+				function load() {
+					host.innerHTML = '';
+					S.api('/themes').then(function (r) {
+						var themes = r.themes || [];
+						var ul = S.el('ul', { 'class': 'svc-card-stack' });
+						if (!themes.length) {
+							host.appendChild(S.el('p', { 'class': 'svc-muted',
+								text: t('No custom themes yet — guest pages use the instance theme.') }));
+						}
+						themes.forEach(function (th) {
+							var swatches = S.el('span', { 'class': 'svc-theme-swatches', 'aria-hidden': 'true' });
+							['primary', 'accent', 'surface', 'text'].forEach(function (k) {
+								if (th.tokens && th.tokens[k]) {
+									swatches.appendChild(S.el('span', {
+										'class': 'svc-theme-swatch',
+										style: 'background:' + th.tokens[k]
+									}));
+								}
+							});
+							ul.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+								S.el('div', { 'class': 'svc-entity-card__main' }, [
+									S.el('strong', { text: th.name }), swatches
+								]),
+								S.el('div', { 'class': 'svc-entity-card__actions' }, [
+									S.el('button', {
+										'class': 'svc-btn svc-btn--small', type: 'button',
+										onclick: function () { openEditor(th); }
+									}, [t('Edit')]),
+									S.el('button', {
+										'class': 'svc-btn svc-btn--danger svc-btn--small', type: 'button',
+										onclick: function () {
+											S.confirmDialog(t('Delete theme'),
+												t('Surveys using it fall back to the instance theme.'))
+												.then(function (ok) {
+													if (!ok) { return; }
+													S.api('/themes/' + th.id, { method: 'DELETE' }).then(load).catch(fail);
+												});
+										}
+									}, [t('Delete')])
+								])
+							]));
+						});
+						host.appendChild(ul);
+						host.appendChild(S.el('button', {
+							'class': 'svc-btn', type: 'button',
+							onclick: function () { openEditor(null); }
+						}, [t('New theme')]));
+					}).catch(function () {
+						host.appendChild(S.el('p', { 'class': 'svc-muted',
+							text: t('Themes could not be loaded.') }));
+					});
+				}
+
+				function openEditor(theme) {
+					var isNew = theme === null;
+					var tokens = Object.assign({}, PRESETS.cloud, isNew ? {} : (theme.tokens || {}));
+					var grid = S.el('div', { 'class': 'svc-form-grid' });
+					var nameIn = S.el('input', {
+						'class': 'svc-input', type: 'text', id: 'svc-theme-name',
+						maxlength: '128', required: 'required',
+						value: isNew ? '' : theme.name
+					});
+					grid.appendChild(S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': 'svc-theme-name', text: t('Theme name') }), nameIn
+					]));
+					var presetSel = S.el('select', { 'class': 'svc-input', id: 'svc-theme-preset' });
+					presetSel.appendChild(S.el('option', { value: '', text: t('Start from preset…') }));
+					Object.keys(PRESETS).forEach(function (k) {
+						presetSel.appendChild(S.el('option', { value: k, text: PRESET_NAMES[k] || k }));
+					});
+					grid.appendChild(S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': 'svc-theme-preset', text: t('Preset') }), presetSel,
+						S.el('p', { 'class': 'svc-hint', text: t(' picking a preset fills the colors below — adjust them after.') })
+					]));
+					var colorInputs = {};
+					var colorGrid = S.el('div', { 'class': 'svc-theme-colors' });
+					COLOR_KEYS.forEach(function (pair) {
+						var key = pair[0];
+						var inp = S.el('input', {
+							type: 'color', id: 'svc-theme-c-' + key,
+							'class': 'svc-theme-color-input',
+							value: /^#[0-9a-fA-F]{6}$/.test(tokens[key] || '') ? tokens[key] : '#ffffff'
+						});
+						inp.addEventListener('input', function () { tokens[key] = inp.value; });
+						colorInputs[key] = inp;
+						colorGrid.appendChild(S.el('label', { 'class': 'svc-theme-color', 'for': 'svc-theme-c-' + key }, [
+							inp,
+							S.el('span', { 'class': 'svc-theme-color__label', text: pair[1] })
+						]));
+					});
+					grid.appendChild(colorGrid);
+					var fontSel = S.el('select', { 'class': 'svc-input', id: 'svc-theme-font' }, [
+						S.el('option', { value: 'system', text: t('System font'), selected: tokens.font === 'system' || null }),
+						S.el('option', { value: 'serif', text: t('Serif'), selected: tokens.font === 'serif' || null }),
+						S.el('option', { value: 'mono', text: t('Monospace'), selected: tokens.font === 'mono' || null })
+					]);
+					fontSel.addEventListener('change', function () { tokens.font = fontSel.value; });
+					grid.appendChild(S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': 'svc-theme-font', text: t('Font') }), fontSel
+					]));
+					var radiusIn = S.el('input', {
+						'class': 'svc-input svc-input--num', type: 'number', id: 'svc-theme-radius',
+						min: '0', max: '99', step: '1', value: String(parseInt(tokens.radius, 10) || 10)
+					});
+					radiusIn.addEventListener('input', function () {
+						tokens.radius = (parseInt(radiusIn.value, 10) || 0) + 'px';
+					});
+					grid.appendChild(S.el('div', { 'class': 'svc-field' }, [
+						S.el('label', { 'for': 'svc-theme-radius', text: t('Corner radius (px)') }), radiusIn
+					]));
+					presetSel.addEventListener('change', function () {
+						var pre = PRESETS[presetSel.value];
+						if (!pre) { return; }
+						Object.keys(pre).forEach(function (k) { tokens[k] = pre[k]; });
+						COLOR_KEYS.forEach(function (pair) {
+							if (colorInputs[pair[0]]) { colorInputs[pair[0]].value = pre[pair[0]]; }
+						});
+						fontSel.value = pre.font;
+						radiusIn.value = String(parseInt(pre.radius, 10) || 10);
+					});
+					S.openDialog({
+						title: isNew ? t('New theme') : t('Edit theme'),
+						wide: true,
+						body: grid,
+						submitLabel: isNew ? t('Create') : t('Save'),
+						onSubmit: function () {
+							if (nameIn.value.trim() === '') { return false; }
+							var req = isNew
+								? S.api('/themes', { method: 'POST', json: { name: nameIn.value.trim(), tokens: tokens } })
+								: S.api('/themes/' + theme.id, { method: 'PUT', json: { name: nameIn.value.trim(), tokens: tokens } });
+							return req.then(load);
+						}
+					});
+				}
+				load();
+			}
+			S.api('/admin/audit', { method: 'GET' }).then(function (r) {
+				var list = mount.querySelector('[data-svc-audit-list]');
+				(r.events || []).forEach(function (ev) {
+					list.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+						S.el('strong', { text: ev.action || '' }),
+						S.el('span', { 'class': 'svc-muted', text: ' · ' + (ev.actor_uid || 'system') + ' · ' + (ev.created_at || '') })]));
+				});
+			}).catch(fail);
+
+			function renderOptouts() {
+				var form = mount.querySelector('[data-svc-optout-form]');
+				var list = mount.querySelector('[data-svc-optout-list]');
+				form.appendChild(S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': 'svc-optout-email', text: t('E-mail address') }),
+					S.el('input', { id: 'svc-optout-email', name: 'email', 'class': 'svc-input', type: 'email', required: 'required', autocomplete: 'off' })]));
+				form.appendChild(S.el('button', { 'class': 'svc-btn', type: 'button', onclick: function () {
+					var email = document.getElementById('svc-optout-email').value.trim();
+					if (email === '') { return; }
+					S.api('/admin/optouts', { method: 'POST', json: { email: email, scope: 'instance' } })
+						.then(loadOptouts).catch(fail);
+				} }, [t('Add opt-out')]));
+				loadOptouts();
+				function loadOptouts() {
+					list.innerHTML = '';
+					S.api('/admin/optouts').then(function (r) {
+						(r.rows || []).forEach(function (o) {
+							list.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
+								S.el('span', { text: '#' + o.id + ' · ' + (o.scope || '') + ' · ' + (o.created_at || '') }),
+								S.el('button', { 'class': 'svc-btn', type: 'button', onclick: function () {
+									S.api('/admin/optouts/' + o.id, { method: 'DELETE' }).then(loadOptouts).catch(fail);
+								} }, [t('Release')])]));
+						});
+					}).catch(fail);
+				}
+			}
+
+			function renderErasure() {
+				var form = mount.querySelector('[data-svc-erasure-form]');
+				form.appendChild(S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': 'svc-erasure-identity', text: t('E-mail address or uid') }),
+					S.el('input', { id: 'svc-erasure-identity', name: 'identity', 'class': 'svc-input', type: 'text', required: 'required', autocomplete: 'off' })]));
+				form.appendChild(S.el('button', { 'class': 'svc-btn svc-btn--danger', type: 'button', onclick: function () {
+					var identity = document.getElementById('svc-erasure-identity').value.trim();
+					if (identity === '') { return; }
+					S.confirmDialog(t('GDPR erasure'), t('Erase all data for %s? This cannot be undone.').replace('%s', identity)).then(function (ok) {
+						if (!ok) { return; }
+						S.api('/admin/erasure', { method: 'POST', json: { identity: identity } })
+							.then(function (r) {
+								var n = ((r.report || {}).erased || []).length;
+								S.toast('success', t('Erased (%s records touched)').replace('%s', String(n)));
+							}).catch(fail);
+					});
+				} }, [t('Erase identity')]));
+			}
+
+			function renderMassRevoke() {
+				var form = mount.querySelector('[data-svc-massrevoke-form]');
+				var select = S.el('select', { id: 'svc-massrevoke-survey', 'class': 'svc-input', name: 'survey_id' }, [
+					S.el('option', { value: '', text: t('All public surfaces on this instance') })
+				]);
+				var hint = S.el('p', { 'class': 'svc-hint', id: 'svc-massrevoke-survey-hint',
+					text: t('Choose a survey with a live public link. Revoking also invalidates its unused vote codes.') });
+				select.setAttribute('aria-describedby', 'svc-massrevoke-survey-hint');
+				form.appendChild(S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': 'svc-massrevoke-survey', text: t('Scope') }), select, hint]));
+				form.appendChild(S.el('button', { 'class': 'svc-btn svc-btn--danger', type: 'button', onclick: function () {
+					var raw = select.value.trim();
+					var selected = select.options[select.selectedIndex];
+					var label = selected ? selected.textContent : raw;
+					S.confirmDialog(t('Mass revoke'), raw === ''
+						? t('Revoke EVERY public link and every unused vote code on this instance?')
+						: t('Revoke all public links and unused vote codes for %s?', [label])).then(function (ok) {
+						if (!ok) { return; }
+						var body = raw === '' ? {} : { survey_id: parseInt(raw, 10) };
+						S.api('/admin/surfaces/revoke', { method: 'POST', json: body })
+							.then(function (r) {
+								S.toast('success', t('Revoked %s public links or vote codes', [String(r.revoked || 0)]));
+								select.value = '';
+							}).catch(fail);
+					});
+				} }, [t('Revoke public access')]));
+			}
+
+			function populateMassRevokeOptions() {
+				var select = document.getElementById('svc-massrevoke-survey');
+				if (!select) { return; }
+				while (select.options.length > 1) { select.remove(1); }
+				var seen = {};
+				surfaceRows.forEach(function (surface) {
+					var surveyId = parseInt(surface.survey_id, 10);
+					if (!(surveyId > 0) || seen[surveyId]) { return; }
+					seen[surveyId] = true;
+					var label = String(surface.label || '').trim();
+					if (label === '') { label = t('Public link') + ' #' + surface.id; }
+					select.appendChild(S.el('option', {
+						value: String(surveyId),
+						text: label + ' · ' + t('survey') + ' ' + surveyId
+					}));
+				});
+			}
+
+			function normalizeDirectoryItems(rows) {
+				if (!Array.isArray(rows)) { return []; }
+				return rows.map(function (item) {
+					if (typeof item === 'string') {
+						return item === '' ? null : { id: item, label: item };
+					}
+					if (!item || typeof item !== 'object') { return null; }
+					var id = item.id || item.userId || item.uid || item.gid || item.value || '';
+					var label = item.label || item.displayName || item.display_name || item.name || id;
+					id = String(id).trim();
+					return id === '' ? null : { id: id, label: String(label || id) };
+				}).filter(function (item) { return item !== null; });
+			}
+
+			function searchDirectory(kind) {
+				return function (term, signal) {
+					return S.api('/directory/' + kind + '?q=' + encodeURIComponent(term) + '&scope=directory', { signal: signal })
+						.then(function (r) {
+							if (Array.isArray(r)) { return normalizeDirectoryItems(r); }
+							return normalizeDirectoryItems((r && (r[kind] || r.items || r.results || r.data)) || []);
+						});
+				};
+			}
+
+			function pickerField(key, label, selectedIds, kind, hintText) {
+				var base = 'svc-' + key;
+				var inputId = base + '-input';
+				var resultsId = base + '-results';
+				var chipsId = base + '-chips';
+				var hintId = base + '-hint';
+				var chips = S.el('div', { 'class': 'svc-picker__chips', id: chipsId, role: 'list', 'aria-live': 'polite' });
+				var input = S.el('input', {
+					'class': 'svc-input svc-picker__input', type: 'text', id: inputId,
+					name: key + 'Search', role: 'combobox', 'aria-expanded': 'false',
+					'aria-autocomplete': 'list', 'aria-controls': resultsId,
+					'aria-describedby': hintId,
+					placeholder: kind === 'groups' ? t('Search groups…') : t('Search people…'),
+					autocomplete: 'off'
+				});
+				var results = S.el('ul', { 'class': 'svc-picker__results', id: resultsId, role: 'listbox', hidden: 'hidden' });
+				var picker = S.el('div', { 'class': 'svc-picker', id: base + '-picker' }, [chips, input, results]);
+				var selected = (selectedIds || []).map(function (id) { return { id: String(id), label: String(id) }; });
+				directoryPickers[key] = S.initPicker({
+					input: input,
+					results: results,
+					chips: chips,
+					selected: selected,
+					search: searchDirectory(kind),
+					emptyText: t('No matches'),
+					errorText: t('Search failed')
+				});
+				return S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': inputId, text: label }),
+					picker,
+					S.el('p', { 'class': 'svc-hint', id: hintId, text: hintText })
+				]);
+			}
+
+			function pickerIds(key) {
+				var picker = directoryPickers[key];
+				return picker ? picker.getSelected().map(function (item) { return item.id; }) : [];
+			}
+
+			function renderAccess(a) {
+				var box = mount.querySelector('[data-svc-access-fields]');
+				var select = S.el('select', { id: 'svc-access-mode', 'class': 'svc-input', name: 'access_mode' });
+				[['open', t('Everyone (open)')], ['restricted', t('Restricted')]].forEach(function (o) {
+					select.appendChild(S.el('option', { value: o[0], text: o[1], selected: a.mode === o[0] ? 'selected' : null }));
+				});
+				box.appendChild(S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': 'svc-access-mode', text: t('Access mode') }), select,
+					S.el('p', { 'class': 'svc-hint', text: t('Restricted means only the people and groups below — plus app admins — can open SurveyCheck.') })
+				]));
+				box.appendChild(pickerField('access-groups', t('Allowed groups'), a.groups || [], 'groups',
+					t('Search and pick groups. Used only when access is restricted.')));
+				box.appendChild(pickerField('access-users', t('Allowed users'), a.users || [], 'users',
+					t('Search and pick people. Used only when access is restricted.')));
+			}
+
+			function renderFlags(flags) {
+				var box = mount.querySelector('[data-svc-flag-fields]');
+				var copy = {
+					public_links: [t('Public survey links'), t('Allow answer links that people can open without a Nextcloud login.')],
+					identified_mode: [t('Identified responses'), t('Allow surveys that record which Nextcloud account or invitee answered.')],
+					external_invites: [t('External invitations'), t('Allow invitations to e-mail addresses outside this Nextcloud.')],
+					guest_page_branding: [t('Branding on public pages'), t('Show the organisation and survey branding on respondent-facing pages.')],
+					embeds: [t('Website embeds'), t('Allow public surveys to be embedded on approved websites.')],
+					ai_enabled: [t('AI assistance'), t('Allow AI-assisted survey features where the license and per-survey consent also allow them.')],
+					custom_themes: [t('Custom themes'), t('Allow survey owners to choose custom respondent-page themes.')],
+					nojs_enabled: [t('No-JavaScript fallback'), t('Keep a usable respondent form for browsers without JavaScript.')]
+				};
+				Object.keys(flags).forEach(function (k) {
+					var meta = copy[k] || [k.replace(/_/g, ' '), t('Instance-wide SurveyCheck feature.')];
+					var inputId = 'svc-flag-' + k.replace(/[^a-z0-9_-]/gi, '-');
+					box.appendChild(S.el('div', { 'class': 'svc-switch-field' }, [
+						S.el('input', {
+							'class': 'svc-switch-field__input', id: inputId, type: 'checkbox',
+							'data-svc-flag': k, checked: flags[k] ? 'checked' : null
+						}),
+						S.el('label', { 'class': 'svc-switch-field__label', 'for': inputId }, [
+							S.el('span', { 'class': 'svc-switch-field__track', 'aria-hidden': 'true' }),
+							S.el('span', { 'class': 'svc-switch-field__text' }, [
+								document.createTextNode(meta[0]),
+								S.el('span', { 'class': 'svc-switch-field__hint', text: meta[1] })
+							])
+						])
+					]));
+				});
+			}
+
+			function renderRetention(r) {
+				var box = mount.querySelector('[data-svc-retention-fields]');
+				box.appendChild(field('svc-retention-months', t('Delete data older than (months, 0 = keep)'), String(r.months), 'number'));
+			}
+			function renderAdmins(admins) {
+				var box = mount.querySelector('[data-svc-admin-fields]');
+				box.appendChild(pickerField('admins', t('App administrators'), admins || [], 'users',
+					t('Search and pick people who may manage SurveyCheck policy. Nextcloud system administrators always have access.')));
+			}
+			function field(id, label, value, type) {
+				var input = S.el('input', { id: id, 'class': 'svc-input', type: type || 'text', value: value });
+				if ((type || '') === 'number') {
+					input.setAttribute('min', '0');
+					input.setAttribute('inputmode', 'numeric');
+				}
+				return S.el('div', { 'class': 'svc-field' }, [
+					S.el('label', { 'for': id, text: label }),
+					input]);
+			}
+			function saveAll() {
+				var flags = {};
+				mount.querySelectorAll('[data-svc-flag]').forEach(function (c) {
+					flags[c.getAttribute('data-svc-flag')] = c.checked;
+				});
+				var saveButton = actions.querySelector('button');
+				if (saveButton && saveButton.disabled) { return; }
+				if (saveButton) {
+					saveButton.disabled = true;
+					saveButton.setAttribute('aria-busy', 'true');
+				}
+				S.api('/admin/settings', { method: 'POST', json: {
+					access: {
+						mode: document.getElementById('svc-access-mode').value,
+						groups: pickerIds('access-groups'),
+						users: pickerIds('access-users')
+					},
+					flags: flags,
+					retention_months: parseInt(document.getElementById('svc-retention-months').value, 10) || 0,
+					admins: pickerIds('admins')
+				}}).then(function () {
+					S.toast('success', t('Saved'));
+				}).catch(fail).finally(function () {
+					if (saveButton) {
+						saveButton.disabled = false;
+						saveButton.removeAttribute('aria-busy');
+					}
+				});
+			}
+
+		}
+	};
+
+	if (PAGES[page]) { PAGES[page](); }
+})();

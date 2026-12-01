@@ -1,0 +1,245 @@
+/**
+ * SurveyCheck sidebar — SnackCheck/DeskCheck family chrome (brand + icon rows).
+ *
+ * Responsive: desktop (≥1024) sticky sidebar here. Phone/tablet drawer is
+ * owned by css/common/mobile-nav.css + js/common/mobile-nav.js (in-page Menu;
+ * #content overflow:hidden clips core #app-navigation-toggle — AZC#33).
+ */
+
+/* Base chrome (all viewports). Width/position for the in-flow desktop shell
+ * are applied at min-width: 1024px; mobile drawer rules live in mobile-nav.css. */
+#content.app-surveycheck > #app-navigation.svc-nav,
+#app-navigation.svc-nav {
+	display: flex;
+	flex-direction: column;
+	align-self: stretch;
+	min-height: 0;
+	max-height: none;
+	background: var(--svc-bg-card, var(--color-main-background));
+	border-inline-end: 1px solid var(--svc-border);
+	overflow: hidden;
+	box-sizing: border-box;
+	z-index: 100;
+}
+
+/* ≥1024px: restore sticky sidebar in the grid track (NC desktop layout) */
+@media (min-width: 1024px) {
+	#content.app-surveycheck > #app-navigation.svc-nav,
+	#app-navigation.svc-nav {
+		position: relative !important;
+		transform: none !important;
+		flex: 0 0 var(--svc-nav-width, 280px);
+		width: var(--svc-nav-width, 280px);
+		min-width: var(--svc-nav-width, 280px);
+		max-width: var(--svc-nav-width, 280px);
+		height: 100%;
+		overflow: hidden;
+	}
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand {
+	display: flex;
+	align-items: center;
+	gap: var(--svc-space-3);
+	padding: var(--svc-space-4);
+	border-bottom: 1px solid var(--svc-border);
+	flex-shrink: 0;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--svc-touch, 44px);
+	height: var(--svc-touch, 44px);
+	border-radius: var(--svc-radius-md);
+	background: var(--svc-tint-info);
+	color: var(--svc-primary, var(--color-primary-element));
+	flex-shrink: 0;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__icon-svg,
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__icon .svc-icon {
+	width: 1.5rem;
+	height: 1.5rem;
+	display: block;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__text {
+	min-width: 0;
+	display: grid;
+	/* minmax(0,1fr) pins the implicit column to the flex slot — plain `auto`
+	   would size the track to max-content and overflow the nav on long
+	   localized subtitles (es: "Notificación pública de incidencias"). */
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--svc-space-1);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__title {
+	margin: 0;
+	font-size: var(--svc-fs-md);
+	font-weight: 700;
+	line-height: var(--svc-line-tight);
+	color: var(--svc-text, var(--color-main-text));
+	overflow-wrap: break-word;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand__subtitle {
+	margin: 0;
+	color: var(--svc-muted);
+	font-size: var(--svc-fs-xs);
+	line-height: var(--svc-line-base);
+	overflow-wrap: break-word;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-brand .svc-badge {
+	justify-self: start;
+	/* Long localized role pills must wrap inside the nav slot — the base
+	   badge is inline-flex + white-space:nowrap (view-components), so the
+	   label pins to max-content and clips at the nav edge
+	   (es: "Administrador de aplicaciones"). inline-block + normal +
+	   max-width lets the label wrap to a second line. */
+	display: inline-block;
+	white-space: normal;
+	max-width: 100%;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__group {
+	padding: 0 var(--svc-space-2);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__divider {
+	border: 0;
+	border-top: 1px solid var(--svc-border);
+	margin: var(--svc-space-2) var(--svc-space-2);
+}
+
+/* group + divider adjacency already draws the separator — avoid double lines */
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__divider + .svc-nav__group,
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__divider:first-child {
+	margin-top: 0;
+	border-top: 0;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__group + .svc-nav__group {
+	margin-top: var(--svc-space-2);
+	padding-top: var(--svc-space-2);
+	border-top: 1px solid var(--svc-border);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__group-label {
+	margin: var(--svc-space-2) var(--svc-space-2) var(--svc-space-1);
+	font-size: var(--svc-fs-xs);
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--svc-muted);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--svc-space-1);
+	list-style: none;
+	margin: 0;
+	padding: var(--svc-space-1) var(--svc-space-2) var(--svc-space-2);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__item {
+	min-width: 0;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link {
+	display: grid;
+	grid-template-columns: 1.5rem minmax(0, 1fr);
+	gap: var(--svc-space-2);
+	align-items: center;
+	min-height: var(--svc-touch-lg, 48px);
+	padding: var(--svc-space-2) var(--svc-space-3);
+	border-radius: var(--svc-radius-sm);
+	text-decoration: none;
+	color: var(--svc-text, var(--color-main-text));
+	box-sizing: border-box;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link:hover {
+	background: var(--svc-bg-soft, var(--color-background-hover));
+	text-decoration: none;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link.is-active,
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__item.is-active .svc-nav__link {
+	background: var(--svc-tint-info);
+	color: var(--svc-text, var(--color-main-text));
+	font-weight: 700;
+	box-shadow: inset 3px 0 0 var(--svc-primary, var(--color-primary-element));
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link:focus-visible {
+	outline: var(--svc-focus, 3px solid var(--color-primary-element));
+	outline-offset: var(--svc-focus-offset, 2px);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	color: inherit;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__icon .svc-icon {
+	width: 1.25rem;
+	height: 1.25rem;
+	display: block;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__label {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	min-width: 0;
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__name {
+	display: block;
+	font-size: var(--svc-fs-md);
+	line-height: var(--svc-line-tight);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__hint {
+	display: block;
+	font-size: var(--svc-fs-xs);
+	color: var(--svc-muted);
+	font-weight: 400;
+	line-height: var(--svc-line-base);
+}
+
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__item.is-active .svc-nav__hint,
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link.is-active .svc-nav__hint {
+	color: var(--svc-text, var(--color-main-text));
+	font-weight: 500;
+}
+
+/* Help footer sticks under scrollable body */
+#content.app-surveycheck #app-navigation.svc-nav .svc-nav-footer {
+	flex-shrink: 0;
+	margin-top: auto;
+	border-top: 1px solid var(--svc-border);
+}
+
+@media (forced-colors: active) {
+	#content.app-surveycheck #app-navigation.svc-nav .svc-nav__link.is-active,
+	#content.app-surveycheck #app-navigation.svc-nav .svc-nav__item.is-active .svc-nav__link {
+		outline: 2px solid CanvasText;
+		box-shadow: none;
+	}
+}

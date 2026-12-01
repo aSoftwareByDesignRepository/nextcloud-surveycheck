@@ -1,0 +1,292 @@
+/* Auto-adapted from arbeitszeitcheck/css/common/tokens.css for the Check-family shell. Do not invent divergent layout rules here. */
+/*
+ * SurveyCheck design tokens (--svc-*).
+ * Colors derive from Nextcloud theme variables; no raw hex in feature CSS.
+ * Spacing/typography on :root; theme colors on body + themed app surfaces
+ * (NC sets --color-* on body [data-theme-*]).
+ */
+:root {
+	--svc-space-1: 4px;
+	--svc-space-2: 8px;
+	--svc-space-3: 12px;
+	--svc-space-4: 16px;
+	--svc-space-5: 24px;
+	--svc-space-6: 32px;
+	--svc-space-7: 48px;
+	--svc-space-8: 64px;
+
+	/* Legacy --space-* aliases used by ported AZC layout/dialog sheets */
+	--space-1: var(--svc-space-1);
+	--space-2: var(--svc-space-2);
+	--space-3: var(--svc-space-3);
+	--space-4: var(--svc-space-4);
+	--space-5: var(--svc-space-5);
+	--space-6: var(--svc-space-6);
+	--space-7: var(--svc-space-7);
+	--space-8: var(--svc-space-8);
+	--space-10: 80px;
+	--space-12: 96px;
+
+	/* Radii — design-system scale, bound to NC --border-radius-* when present */
+	--svc-radius-sm: var(--border-radius, 6px);
+	--svc-radius-md: var(--border-radius-element, var(--border-radius-large, 12px));
+	--svc-radius-lg: var(--border-radius-large, 16px);
+	--svc-radius-pill: var(--border-radius-pill, 999px);
+
+	/* Legacy --radius-* used by ported app-layout / dialogs sheets */
+	--radius-base: var(--svc-radius-sm);
+	--radius-lg: var(--svc-radius-md);
+	--radius-xl: var(--svc-radius-lg);
+	--radius-2xl: var(--svc-radius-lg);
+	--radius-full: var(--svc-radius-pill);
+
+	/* Floor 0.875rem (14px) — no type below 14px on mobile (responsive directive) */
+	--svc-fs-xs: 0.875rem;
+	--svc-fs-sm: 0.875rem;
+	--svc-fs-md: 1rem;
+	--svc-fs-lg: 1.125rem;
+	--svc-fs-xl: 1.5rem;
+	--svc-fs-2xl: 1.875rem;
+
+	--svc-line-tight: 1.2;
+	--svc-line-base: 1.45;
+
+	--svc-breakpoint-sm: 480px;
+	--svc-breakpoint-md: 768px;
+	--svc-breakpoint-lg: 1024px;
+
+	/* Inline SVG catalogue (IconCatalog / AzcCatalog) */
+	--svc-icon-sm: 1rem;
+	--svc-icon-md: 1.125rem;
+	--svc-icon-lg: 1.375rem;
+	--svc-icon-well: 2.25rem;
+	--svc-icon-stroke: 2;
+
+	--svc-tab-num: tabular-nums;
+	/* Touch targets (WCAG 2.5.5 / design-system) */
+	--svc-touch: 44px;
+	--svc-touch-lg: 48px;
+
+	/*
+	 * QR / barcode canvas must stay light for scannability in every theme.
+	 * This is the only intentional non-theme surface in SurveyCheck feature CSS.
+	 */
+	--svc-qr-canvas: #ffffff;
+}
+
+/*
+ * Theme-dependent tokens MUST resolve where Nextcloud sets --color-* (body /
+ * [data-theme-*]) and on themed app surfaces. Resolving color-mix only on
+ * :root can fall back to light surfaces while text inherits dark-theme ink.
+ */
+body,
+#content.app-surveycheck,
+#app-content.svc-app,
+.svc-app,
+.svc-dialog,
+.svc-modal,
+.svc-toast-region,
+.svc-toasts,
+.svc-license-modal {
+	/* Fixed overlays (panels, backdrops, mobile nav) sit below NC #header */
+	--svc-overlay-top: var(--header-height, 50px);
+	--svc-overlay-height: calc(100dvh - var(--header-height, 50px));
+
+	--svc-bg-soft: color-mix(in srgb, var(--color-main-background) 96%, var(--color-main-text) 4%);
+	--svc-bg-card: var(--color-main-background);
+	--svc-bg-stripe: color-mix(in srgb, var(--color-main-background) 92%, var(--color-main-text) 8%);
+	--svc-bg-hover: var(--color-background-hover);
+	--svc-text: var(--color-main-text);
+	--svc-muted: var(--color-text-maxcontrast);
+	/* Muted ink on tinted surfaces (callouts/badges): main-text keeps it
+	   readable where pure maxcontrast washes out on the tint fill. */
+	--svc-muted-on-tint: color-mix(in srgb, var(--color-text-maxcontrast) 55%, var(--color-main-text));
+	/* Monospace for codes/refs (claim numbers, payment refs): NC ships no mono
+	   var, so pin a platform-native stack. */
+	--svc-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', 'Liberation Mono', Menlo, Consolas, monospace;
+	--svc-border: color-mix(in srgb, var(--color-main-text) 12%, transparent);
+	/* Boundaries of cards/controls/callouts/dialogs need >=3:1 vs the adjacent
+	   surface (WCAG 1.4.11): NC's --color-border-maxcontrast is theme-tuned for
+	   exactly that (dark + high-contrast themes included). The faint 24% mix
+	   measured ~1.3:1 — below the floor in every theme. */
+	--svc-border-strong: var(--color-border-maxcontrast, color-mix(in srgb, var(--color-main-text) 24%, transparent));
+	/* Interactive controls need >=3:1 (WCAG 1.4.11): maxcontrast is NC's own
+	   input border; --color-border / --svc-border stay surface-only. */
+	--svc-form-border: var(--color-border-maxcontrast, var(--svc-border-strong));
+	/* Filled controls (secondary/ghost/summary buttons): the border sits on a
+	   mid-gray fill, so it must read against BOTH fill and page — maxcontrast
+	   lands ~2.9:1 on the 18%-ink secondary fill. Ink-tuned maxcontrast text
+	   token clears 3:1 against both in every theme. */
+	--svc-control-border: var(--color-text-maxcontrast, var(--color-border-maxcontrast, var(--svc-border-strong)));
+
+	/* Primary / focus — track NC accent for custom branding */
+	--svc-primary: var(--color-primary-element);
+	--svc-primary-text: var(--color-primary-element-text);
+	/* Accent used as text/icon ink on surfaces: pure --color-primary-element
+	   drops below WCAG AA 4.5:1 on dark themes (~4.3:1); the dark override
+	   below blends it toward main-text. Fills keep --svc-primary. */
+	--svc-accent-ink: var(--color-primary-element);
+	--svc-focus: 3px solid var(--color-primary-element);
+	--svc-focus-offset: 2px;
+
+	/* Mix with main background — not transparent — so callouts stay visible on all NC themes */
+	--svc-tint-success: color-mix(in srgb, var(--color-success-text, var(--color-success)) 18%, var(--color-main-background));
+	--svc-tint-warning: color-mix(in srgb, var(--color-warning-text, var(--color-warning)) 22%, var(--color-main-background));
+	--svc-tint-danger: color-mix(in srgb, var(--color-error-text, var(--color-error)) 18%, var(--color-main-background));
+	/* Alias used by badges/callouts/toasts — mix into main-bg (never transparent) so dark themes stay visible */
+	--svc-tint-critical: var(--svc-tint-danger);
+	--svc-tint-info: color-mix(in srgb, var(--color-primary-element) 16%, var(--color-main-background));
+
+	/*
+	 * Solid danger CTA fill (design-system §3.3 / WCAG 1.4.3).
+	 * NC 30+ maps --color-error to a pale tint — never put on-fill text on that.
+	 */
+	--svc-danger-fill: var(--color-element-error, var(--color-error));
+	--svc-danger-on-fill: var(--color-primary-element-text, var(--color-primary-text));
+	--svc-danger-ink: var(--color-error-text, var(--color-error));
+
+	/*
+	 * Notification icon wells — pale tint + semantic stroke (see .svc-page-header__icon).
+	 * NC *-text tokens are tuned per theme for contrast on main-background.
+	 */
+	--svc-notif-fg-info: var(--color-primary-element);
+	--svc-notif-fg-warning: var(--color-warning-text, var(--color-warning));
+	--svc-notif-fg-success: var(--color-success-text, var(--color-success));
+	--svc-notif-fg-danger: var(--color-error-text, var(--color-error));
+
+	--svc-shadow-sm: 0 1px 2px color-mix(in srgb, var(--color-main-text) 8%, transparent);
+	--svc-shadow-md: 0 8px 24px color-mix(in srgb, var(--color-main-text) 12%, transparent);
+	--svc-shadow-lg: 0 1rem 3rem color-mix(in srgb, var(--color-main-text) 28%, transparent);
+
+	/* Overlay scrims — theme ink, never hardcoded #000 */
+	--svc-scrim: color-mix(in srgb, var(--color-main-text) 45%, transparent);
+	--svc-scrim-strong: color-mix(in srgb, var(--color-main-text) 55%, transparent);
+
+	/*
+	 * Legacy --surveycheck-* aliases (shell dialogs / app-layout ported from AZC).
+	 * Feature CSS should prefer --svc-*; every alias maps to NC/--svc-* so
+	 * undefined custom properties never blank out surfaces in any theme.
+	 */
+	--surveycheck-color-modal-background: var(--svc-bg-card);
+	--surveycheck-color-modal-border: var(--svc-border);
+	--surveycheck-color-modal-footer-background: var(--svc-bg-soft);
+	--surveycheck-color-background: var(--color-main-background);
+	--surveycheck-color-background-elevated: var(--svc-bg-card);
+	--surveycheck-color-background-secondary: var(--svc-bg-soft);
+	--surveycheck-color-background-tertiary: var(--svc-bg-soft);
+	--surveycheck-color-text: var(--svc-text);
+	--surveycheck-color-text-muted: var(--svc-muted);
+	--surveycheck-color-text-maxcontrast: var(--svc-muted);
+	--surveycheck-color-text-secondary: var(--svc-muted);
+	--surveycheck-color-text-tertiary: var(--svc-muted);
+	--surveycheck-color-primary: var(--color-primary-element);
+	--surveycheck-color-primary-element: var(--color-primary-element);
+	--surveycheck-color-primary-light: color-mix(in srgb, var(--color-primary-element) 28%, transparent);
+	--surveycheck-color-border: var(--svc-border);
+	--surveycheck-color-border-focus: var(--color-primary-element);
+	--surveycheck-color-border-warning: var(--color-warning-text, var(--color-warning));
+	--surveycheck-color-error: var(--svc-danger-ink);
+	--surveycheck-color-error-light: color-mix(in srgb, var(--svc-danger-ink) 28%, transparent);
+	--surveycheck-color-success-light: color-mix(in srgb, var(--color-success-text, var(--color-success)) 28%, transparent);
+	--surveycheck-color-warning-light: color-mix(in srgb, var(--color-warning-text, var(--color-warning)) 28%, transparent);
+	--surveycheck-color-form-required: var(--svc-danger-ink);
+	--surveycheck-color-form-label: var(--svc-text);
+	--surveycheck-color-form-background: var(--color-main-background);
+	--surveycheck-color-form-border: var(--color-border-maxcontrast, var(--svc-border-strong));
+	--surveycheck-color-form-border-focus: var(--color-primary-element);
+	--surveycheck-color-form-border-error: var(--svc-danger-ink);
+	--surveycheck-color-form-border-success: var(--color-success-text, var(--color-success));
+	--surveycheck-color-table-border: var(--svc-border);
+	--surveycheck-color-table-header-background: var(--color-background-dark, var(--svc-bg-stripe));
+	--surveycheck-font-family-sans: var(--font-face, inherit);
+	--surveycheck-font-size-sm: var(--svc-fs-sm);
+	--surveycheck-font-size-base: var(--svc-fs-md);
+	--surveycheck-font-size-lg: var(--svc-fs-lg);
+	--surveycheck-font-size-xl: var(--svc-fs-xl);
+	--surveycheck-font-size-3xl: var(--svc-fs-2xl);
+	--surveycheck-font-weight-medium: 500;
+	--surveycheck-font-weight-semibold: 600;
+	--surveycheck-font-weight-bold: 700;
+	--surveycheck-letter-spacing-tight: -0.02em;
+	--surveycheck-line-height-tight: var(--svc-line-tight);
+	--surveycheck-line-height-normal: var(--svc-line-base);
+	--surveycheck-line-height-relaxed: 1.6;
+}
+
+/* Bright accent fills on dark themes fail AA with white ink — darken fill + use main-text. */
+body[data-theme-dark],
+body[data-theme-dark-highcontrast],
+body[data-theme-dark] #content.app-surveycheck,
+body[data-theme-dark-highcontrast] #content.app-surveycheck {
+	--svc-danger-fill: color-mix(
+		in srgb,
+		var(--color-element-error, var(--color-error)) 40%,
+		var(--color-main-background)
+	);
+	--svc-danger-on-fill: var(--color-main-text);
+	--svc-accent-ink: color-mix(in srgb, var(--color-primary-element) 70%, var(--color-main-text));
+}
+
+/* NC high-contrast themes: stronger borders / shadows for 3:1 UI chrome */
+body[data-theme-light-highcontrast],
+body[data-theme-dark-highcontrast],
+body[data-theme-light-highcontrast] #content.app-surveycheck,
+body[data-theme-dark-highcontrast] #content.app-surveycheck {
+	--svc-border: color-mix(in srgb, var(--color-main-text) 32%, transparent);
+	/* HC themes push --color-border-maxcontrast to near-ink — keep it first so
+	   boundary chrome stays >=3:1 against HC surfaces. */
+	--svc-border-strong: var(--color-border-maxcontrast, color-mix(in srgb, var(--color-main-text) 48%, transparent));
+	--svc-shadow-sm: 0 0 0 1px var(--svc-border-strong);
+	--svc-shadow-md: 0 0 0 2px var(--svc-border-strong);
+	--surveycheck-color-border: var(--svc-border);
+	--surveycheck-color-modal-border: var(--svc-border);
+}
+
+@media (prefers-contrast: more) {
+	:root {
+		--svc-icon-stroke: 2.25;
+	}
+
+	body,
+	#content.app-surveycheck,
+	#app-content.svc-app,
+	.svc-app,
+	.svc-dialog,
+	.svc-modal,
+	.svc-toast-region,
+	.svc-toasts,
+	.svc-license-modal {
+		--svc-border: color-mix(in srgb, var(--color-main-text) 28%, transparent);
+		--svc-border-strong: var(--color-border-maxcontrast, color-mix(in srgb, var(--color-main-text) 40%, transparent));
+		--svc-shadow-sm: 0 0 0 1px var(--svc-border-strong);
+		--svc-shadow-md: 0 0 0 1px var(--svc-border-strong);
+	}
+}
+
+/* Alias for dead-name ref (literal fallback masked it). */
+body {
+	--svc-bg: var(--svc-bg-card);
+}
+
+/*
+ * Native checkboxes, radios, and other UA widgets inherit color-scheme.
+ * Without this they follow the operating system, so a light Nextcloud on a
+ * dark Mac paints dark boxes. Explicit light/dark themes win; "system default"
+ * is left alone so it can still follow the OS.
+ * (NC also emits a color-scheme meta for forced themes — this is the
+ * belt-and-suspenders CSS pin for themes/contexts where it does not reach.)
+ */
+body[data-theme-light],
+body[data-theme-light-highcontrast],
+body.theme--light,
+body.theme--light-highcontrast {
+	color-scheme: light;
+}
+
+body[data-theme-dark],
+body[data-theme-dark-highcontrast],
+body.theme--dark,
+body.theme--dark-highcontrast,
+html[data-theme="dark"] {
+	color-scheme: dark;
+}

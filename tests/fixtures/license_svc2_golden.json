@@ -1,0 +1,15 @@
+{
+    "seedLabel": "surveycheck-svc2-test-signing-v1",
+    "publicKeyB64": "Y7_Tek24fbcM-d5CY6dNcxUoljwpGZj1EyXpHoXgXDY",
+    "payload": {
+        "v": 2,
+        "product": "surveycheck",
+        "customerId": "test",
+        "issuedAt": "2026-10-31",
+        "validUntil": "2027-10-31",
+        "authorManagerSeats": 5
+    },
+    "payloadB64": "eyJ2IjoyLCJwcm9kdWN0Ijoic3VydmV5Y2hlY2siLCJjdXN0b21lcklkIjoidGVzdCIsImlzc3VlZEF0IjoiMjAyNi0xMC0zMSIsInZhbGlkVW50aWwiOiIyMDI3LTEwLTMxIiwiYXV0aG9yTWFuYWdlclNlYXRzIjo1fQ",
+    "signatureB64": "Qmyw0s4BUzUjy-2nVu69Ur9EZeldsAo05_4DJTfQUCwLkiX-FSxx7zOTLox4hN00Q2SLWzBgGStwQS7BuA2IDw",
+    "wireKey": "SVC2.eyJ2IjoyLCJwcm9kdWN0Ijoic3VydmV5Y2hlY2siLCJjdXN0b21lcklkIjoidGVzdCIsImlzc3VlZEF0IjoiMjAyNi0xMC0zMSIsInZhbGlkVW50aWwiOiIyMDI3LTEwLTMxIiwiYXV0aG9yTWFuYWdlclNlYXRzIjo1fQ.Qmyw0s4BUzUjy-2nVu69Ur9EZeldsAo05_4DJTfQUCwLkiX-FSxx7zOTLox4hN00Q2SLWzBgGStwQS7BuA2IDw"
+}

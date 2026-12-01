@@ -1,0 +1,55 @@
+/*
+ * SurveyCheck badges — SnackCheck/AZC info pill + leading cue (WCAG 1.4.1).
+ */
+#content.app-surveycheck .svc-badge,
+:is(#app-content.svc-app, .svc-dialog) .svc-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--svc-space-1, 4px);
+	min-height: 0;
+	padding: var(--svc-space-1, 4px) var(--svc-space-2, 8px);
+	font-size: var(--svc-fs-xs, 0.75rem);
+	font-weight: 700;
+	line-height: 1.35;
+	border-radius: var(--svc-radius-pill, 999px);
+	border: none;
+	background: var(--svc-tint-info);
+	color: var(--svc-text, var(--color-main-text));
+	box-sizing: border-box;
+}
+
+/* Leading dot for brand / scope pills (status badges use .svc-badge__dot) */
+#content.app-surveycheck .svc-brand .svc-badge::before,
+#content.app-surveycheck .svc-scope-strip__badge::before,
+#app-content.svc-app .svc-scope-strip__badge::before {
+	content: '';
+	display: inline-block;
+	width: 0.45em;
+	height: 0.45em;
+	border-radius: 50%;
+	flex-shrink: 0;
+	/* brand badge is inline-block (wraps) so flex `gap` does not apply —
+	   keep the dot off the first glyph */
+	margin-inline-end: var(--svc-space-1, 4px);
+	background: var(--svc-primary, var(--color-primary-element));
+}
+
+#content.app-surveycheck .svc-badge--neutral,
+:is(#app-content.svc-app, .svc-dialog) .svc-badge--neutral {
+	background: var(--svc-tint-info);
+	color: var(--svc-text, var(--color-main-text));
+}
+
+#content.app-surveycheck .svc-badge__dot,
+:is(#app-content.svc-app, .svc-dialog) .svc-badge__dot {
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	flex: 0 0 auto;
+	background: var(--color-border-maxcontrast, var(--svc-muted));
+}
+
+#content.app-surveycheck .svc-scope-strip__badge,
+#app-content.svc-app .svc-scope-strip__badge {
+	font-size: var(--svc-fs-xs, 0.75rem);
+}

@@ -1,0 +1,496 @@
+{
+ "schemaVersion": 1,
+ "appId": "surveycheck",
+ "companionDir": null,
+ "companionReason": "No dedicated companion app by design (PRODUCT-SPEC §13.1): respondents arrive via links/mail, NC unified push covers notifications. Capabilities.php exposes the feature flags a future family companion would consume.",
+ "contracts": [
+  {
+   "id": "admin.optout_email",
+   "param": "email",
+   "server": [
+    {
+     "file": "lib/Controller/AdminApiController.php",
+     "needles": [
+      "getParam",
+      "email",
+      "email_invalid",
+      "validEmail"
+     ]
+    },
+    {
+     "file": "lib/Service/OptOutService.php",
+     "needles": [
+      "function suppress"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-optout-email",
+      "name: 'email'",
+      "/admin/optouts"
+     ]
+    },
+    {
+     "file": "templates/settings.php",
+     "needles": [
+      "data-svc-optout-form",
+      "data-svc-optout-list"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "admin.erasure_identity",
+   "param": "identity",
+   "server": [
+    {
+     "file": "lib/Controller/AdminApiController.php",
+     "needles": [
+      "strParam('identity')",
+      "'identity', 'required'",
+      "eraseIdentity"
+     ]
+    },
+    {
+     "file": "lib/Service/ErasureService.php",
+     "needles": [
+      "function eraseIdentity"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-erasure-identity",
+      "name: 'identity'",
+      "/admin/erasure"
+     ]
+    },
+    {
+     "file": "templates/settings.php",
+     "needles": [
+      "data-svc-erasure-form"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "moderation.merge_target",
+   "param": "merge_target",
+   "server": [
+    {
+     "file": "lib/Controller/ModerationApiController.php",
+     "needles": [
+      "merge_target",
+      "'required'",
+      "'merge'"
+     ]
+    },
+    {
+     "file": "lib/Service/OptionService.php",
+     "needles": [
+      "merge_into",
+      "invalid_target"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "merge_target",
+      "mergeSel",
+      "question_id === o.question_id"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "admin.settings_access",
+   "param": "access",
+   "server": [
+    {
+     "file": "lib/Controller/AdminApiController.php",
+     "needles": [
+      "getParam('access')",
+      "saveAccess"
+     ]
+    },
+    {
+     "file": "lib/Service/RoleService.php",
+     "needles": [
+      "function saveAccess"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-access-mode",
+      "svc-access-groups",
+      "svc-access-users",
+      "access: {"
+     ]
+    },
+    {
+     "file": "templates/settings.php",
+     "needles": [
+      "data-svc-access-fields"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "participation.invite_recipients",
+   "param": "recipients",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "getParam('recipients'",
+      "createInvitations"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "data-svc-inv-emails",
+      "{ email: e }",
+      "/invitations"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-inv-emails",
+      "name=\"recipients\""
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "participation.invite_send",
+   "param": "send",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "getParam('send')"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "data-svc-inv-send",
+      "send: send"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-inv-send"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "participation.link_qr_url",
+   "param": "url",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "strParam('url'",
+      "url_invalid",
+      "shareLinkQr"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "/qr",
+      "json: { url: url }"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "participation.votecodes_count",
+   "param": "count",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "intParam('count'",
+      "invalid_count",
+      "batch_id"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "data-svc-codes-count",
+      "json: { count: count }",
+      "/votecodes"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-codes-count",
+      "data-svc-codes-mint"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "guest.email_vote_confirmation",
+   "param": "form_token",
+   "server": [
+    {
+     "file": "lib/Controller/PublicController.php",
+     "needles": [
+      "function voteOneTap",
+      "'initial_answers' => $initialAnswers",
+      "consume($this->param('form_token')"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "templates/guest-ballot.php",
+     "needles": [
+      "method=\"post\"",
+      "name=\"form_token\"",
+      "Submit response",
+      "prefilled_vote"
+     ]
+    },
+    {
+     "file": "templates/guest-questions.php",
+     "needles": [
+      "initial_answers",
+      "[option_id]",
+      "'checked'",
+      "'selected'"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.template_key",
+   "param": "template_key",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "strParam('template_key'",
+      "template_key"
+     ]
+    },
+    {
+     "file": "lib/Service/TemplateService.php",
+     "needles": [
+      "unknown_template"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "template_key",
+      "/templates",
+      "svc-new-tpl"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.assignments_wave",
+   "param": "wave",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "strParam('wave'",
+      "createAssignments"
+     ]
+    },
+    {
+     "file": "lib/Service/ParticipationService.php",
+     "needles": [
+      "wave_invalid"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-assign-wave",
+      "wave: wave.value",
+      "/assignments"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-assign-form"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.assignments_due_at",
+   "param": "due_at",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "strParam('due_at'",
+      "createAssignments"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-assign-due",
+      "body.due_at"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-assign-form"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.invitations_send_after",
+   "param": "send_after",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "strParam('send_after'",
+      "CAP_SCHEDULED_SENDOUT"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "data-svc-inv-sendafter",
+      "invBody.send_after"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-inv-sendafter",
+      "svc-inv-sendafter"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.sharelink_allowed_domains",
+   "param": "allowed_domains",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "getParam('allowed_domains'",
+      "invalid_domain"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-link-domains",
+      "body.allowed_domains"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.outcome_body",
+   "param": "body",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "publishOutcome",
+      "strParam('body')"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-outcome-body",
+      "/outcome"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.scheduled_send_at",
+   "param": "scheduled_send_at",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "scheduled_send_at"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-ed-schedsend",
+      "scheduled_send_at"
+     ]
+    }
+   ],
+   "mobile": null
+  }
+ ]
+}

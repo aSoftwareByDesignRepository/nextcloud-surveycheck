@@ -1,0 +1,14 @@
+/vendor/
+/node_modules/
+.phpunit.result.cache
+
+# Test coverage and results
+tests/coverage/
+tests/results.xml
+test-results/
+playwright-report/
+tests/e2e/.env
+tests/e2e/.auth/
+
+# Release build artifacts
+build/

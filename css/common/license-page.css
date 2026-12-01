@@ -1,0 +1,962 @@
+/*
+ * Check family — canonical license page (canonical source in _shared/license-page).
+ * SYNCED FILE — never edit the in-app copy; edit the source and re-run
+ * sync_license_page.py. svc is substituted with the app prefix at sync time.
+ *
+ * Self-contained: every class lives under .svc-license-page so the block looks
+ * identical whether it is a standalone admin page or a settings section.
+ * Token vars (--svc-*) fall back to the canonical values so the page renders
+ * correctly even in apps without a full token block.
+ *
+ * Design: ArbeitszeitCheck admin-license page (the family reference).
+ *
+ * @license AGPL-3.0-or-later
+ */
+
+.svc-license-page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--svc-space-5, 1.25rem);
+	width: 100%;
+	max-width: none;
+	min-width: 0;
+}
+
+/* [hidden] wins over any display rule — JS toggles el.hidden on elements
+ * whose classes declare display (callout, buttons, results list). */
+.svc-license-page [hidden] {
+	display: none !important;
+}
+
+/* ── Screen-reader-only + live regions ───────────────────────── */
+.svc-license-sr-only,
+.svc-license-page .svc-license-sr-only {
+	position: absolute !important;
+	width: 1px !important;
+	height: 1px !important;
+	padding: 0 !important;
+	margin: -1px !important;
+	overflow: hidden !important;
+	clip: rect(0, 0, 0, 0) !important;
+	white-space: nowrap !important;
+	border: 0 !important;
+}
+
+/* ── Visible feedback banner ─────────────────────────────────── */
+.svc-license-feedback {
+	margin: 0;
+	padding: var(--svc-space-3, 0.75rem) var(--svc-space-4, 1rem);
+	border-radius: var(--svc-radius-sm, 8px);
+	border: 1px solid var(--color-border);
+	font-size: var(--svc-fs-sm, 0.875rem);
+	line-height: var(--svc-line-base, 1.5);
+}
+
+.svc-license-feedback--success {
+	border-color: var(--color-success-text, var(--color-success));
+	background: color-mix(in srgb, var(--color-success-text, var(--color-success)) 12%, var(--color-main-background));
+	color: var(--color-main-text);
+}
+
+.svc-license-feedback--error {
+	border-color: var(--color-error-text, var(--color-error));
+	background: color-mix(in srgb, var(--color-error-text, var(--color-error)) 12%, var(--color-main-background));
+	color: var(--color-main-text);
+}
+
+/* ── Callouts ────────────────────────────────────────────────── */
+.svc-license-callout {
+	display: flex;
+	gap: var(--svc-space-3, 0.75rem);
+	margin: 0;
+	padding: var(--svc-space-4, 1rem);
+	border: 1px solid var(--color-border);
+	border-inline-start: 4px solid var(--color-primary-element);
+	border-radius: var(--svc-radius-md, 10px);
+	background: var(--color-main-background);
+}
+
+.svc-license-callout--info {
+	border-inline-start-color: var(--color-primary-element);
+	background: color-mix(in srgb, var(--color-primary-element) 7%, var(--color-main-background));
+}
+
+.svc-license-callout--warning {
+	border-inline-start-color: var(--color-warning-text, var(--color-warning));
+	background: color-mix(in srgb, var(--color-warning-text, var(--color-warning)) 12%, var(--color-main-background));
+}
+
+.svc-license-callout--danger {
+	border-inline-start-color: var(--color-error-text, var(--color-error));
+	background: color-mix(in srgb, var(--color-error-text, var(--color-error)) 10%, var(--color-main-background));
+}
+
+.svc-license-callout__title {
+	margin: 0 0 var(--svc-space-1, 0.25rem);
+	font-size: var(--svc-fs-md, 1rem);
+	font-weight: 600;
+}
+
+.svc-license-callout__text {
+	margin: 0;
+	line-height: var(--svc-line-base, 1.5);
+}
+
+.svc-license-callout__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--svc-space-3, 0.75rem);
+	margin-top: var(--svc-space-3, 0.75rem);
+}
+
+/* ── Stat tiles (design-system §3.5) ─────────────────────────── */
+.svc-license-stat-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+	gap: var(--svc-space-3, 0.75rem);
+	margin: 0;
+	padding: 0;
+	width: 100%;
+	min-width: 0;
+	list-style: none;
+}
+
+.svc-license-stat-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: flex-start;
+	gap: 0.25rem;
+	min-height: 6.5rem;
+	min-width: 0;
+	margin: 0;
+	padding: var(--svc-space-4, 1rem);
+	border: 1px solid var(--color-border);
+	border-inline-start: 3px solid var(--color-border-maxcontrast, var(--color-border));
+	border-radius: var(--svc-radius-md, 10px);
+	background: var(--color-main-background);
+	text-align: left;
+	color: inherit;
+}
+
+.svc-license-stat-tile--primary { border-inline-start-color: var(--color-primary-element); }
+.svc-license-stat-tile--success { border-inline-start-color: var(--color-success-text, var(--color-success)); }
+.svc-license-stat-tile--warning { border-inline-start-color: var(--color-warning-text, var(--color-warning)); }
+.svc-license-stat-tile--neutral { border-inline-start-color: var(--color-border); }
+
+.svc-license-stat-tile__label {
+	margin: 0;
+	font-size: var(--svc-fs-xs, 0.8125rem);
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+.svc-license-stat-tile__value {
+	margin: 0;
+	font-size: clamp(1.25rem, 2vw, 1.6rem);
+	font-weight: 700;
+	line-height: var(--svc-line-tight, 1.2);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.svc-license-stat-tile__sep {
+	margin-inline: 0.15em;
+	font-weight: 500;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+.svc-license-stat-tile__meta {
+	margin: 0;
+	font-size: var(--svc-fs-xs, 0.8125rem);
+	line-height: 1.4;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+.svc-license-stat__meta-label { font-weight: 600; }
+
+/* Usage meter */
+.svc-license-meter {
+	height: 0.375rem;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-main-text) 8%, transparent);
+	overflow: hidden;
+	margin-top: auto;
+}
+
+.svc-license-meter__fill {
+	height: 100%;
+	border-radius: inherit;
+	background: var(--color-primary-element);
+	transition: width 0.25s ease;
+}
+
+.svc-license-meter__fill--full {
+	background: var(--color-warning-text, var(--color-warning));
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.svc-license-meter__fill { transition: none; }
+}
+
+/* ── Badges ──────────────────────────────────────────────────── */
+.svc-license-badge {
+	display: inline-block;
+	padding: 0.25rem 0.65rem;
+	border-radius: 999px;
+	font-size: var(--svc-fs-xs, 0.8125rem);
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.svc-license-badge--success {
+	background: color-mix(in srgb, var(--color-success-text, var(--color-success)) 18%, var(--color-main-background));
+	color: var(--color-success-text, var(--color-success));
+}
+
+.svc-license-badge--warning {
+	background: color-mix(in srgb, var(--color-warning-text, var(--color-warning)) 22%, var(--color-main-background));
+	color: var(--color-warning-text, var(--color-warning));
+}
+
+/* ── Section cards ───────────────────────────────────────────── */
+.svc-license-card {
+	margin: 0;
+	border: 1px solid var(--color-border);
+	border-radius: var(--svc-radius-md, 12px);
+	background: var(--color-main-background);
+	min-width: 0;
+}
+
+.svc-license-card__header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--svc-space-3, 0.75rem);
+	padding: var(--svc-space-4, 1rem) var(--svc-space-4, 1rem) 0;
+}
+
+.svc-license-card__title {
+	margin: 0;
+	font-size: var(--svc-fs-lg, 1.125rem);
+	font-weight: 700;
+}
+
+.svc-license-card__lead {
+	margin: var(--svc-space-1, 0.25rem) 0 0;
+	font-size: var(--svc-fs-sm, 0.875rem);
+	line-height: var(--svc-line-base, 1.5);
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+.svc-license-card__header-actions {
+	flex: 0 0 auto;
+}
+
+.svc-license-card__body {
+	padding: var(--svc-space-4, 1rem);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────── */
+.svc-license-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em;
+	min-height: var(--svc-touch, 44px);
+	min-width: 44px;
+	padding: 0.5rem 1rem;
+	border: 2px solid transparent;
+	border-radius: var(--svc-radius-sm, 8px);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+	box-sizing: border-box;
+}
+
+.svc-license-btn--primary {
+	background: var(--color-primary-element);
+	color: var(--color-primary-element-text, var(--color-primary-text));
+	border-color: var(--color-primary-element);
+}
+
+.svc-license-btn--secondary {
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	border-color: var(--color-border-maxcontrast, var(--color-border));
+}
+
+.svc-license-btn--danger {
+	background: var(--color-element-error, var(--color-error));
+	color: var(--color-primary-element-text, var(--color-primary-text));
+	border-color: var(--color-element-error, var(--color-error));
+}
+
+.svc-license-btn--sm {
+	min-height: var(--svc-touch, 44px);
+	padding: 0.375rem 0.875rem;
+	font-size: var(--svc-fs-sm, 0.875rem);
+}
+
+.svc-license-btn:hover { filter: brightness(0.95); }
+
+.svc-license-btn:focus-visible {
+	outline: 3px solid color-mix(in srgb, var(--color-primary-element) 55%, transparent);
+	outline-offset: 2px;
+}
+
+.svc-license-btn--danger:hover,
+.svc-license-btn--danger:focus-visible {
+	filter: brightness(0.92);
+	outline: 3px solid color-mix(in srgb, var(--color-element-error, var(--color-error)) 55%, transparent);
+	outline-offset: 2px;
+}
+
+.svc-license-btn:disabled,
+.svc-license-btn[aria-disabled='true'] {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.svc-license-btn--icon {
+	padding: 0.5rem;
+}
+
+.svc-license-btn--icon svg {
+	width: 1.125rem;
+	height: 1.125rem;
+	display: block;
+}
+
+/* ── Button-variant armor ──────────────────────────────────────
+ * NC core inputs.scss repaints every button:not(.button-vue,
+ * [class^=vs__]) at specificity (0,1,1) with the pale
+ * --color-primary-element-light fill + light-text ink — stronger
+ * than the lone .svc-license-btn--{variant} rules above (0,1,0),
+ * so every variant collapses to the same pale skin
+ * (button_variant_specificity_collapse; dutycheck visual r40:
+ * destructive "Remove license" ≡ secondary "Cancel").
+ *
+ * Canonical fix shape (same as the .dc-btn armor in app
+ * css/app.css): ONE scope list — the pack page root, the app's
+ * content canvas, and every body-mounted overlay scope the pack
+ * <dialog> modals can land under — applying !important fills for
+ * EVERY variant incl. :hover/:focus-visible/:active. A new
+ * overlay is armored by landing on the scope list, never by a
+ * per-dialog-class rule. */
+.svc-license-page .svc-license-btn--primary,
+#app-content .svc-license-btn--primary,
+#app-content-wrapper .svc-license-btn--primary,
+.svc-license-modal .svc-license-btn--primary,
+.svc-modal .svc-license-btn--primary,
+.svc-dialog .svc-license-btn--primary,
+dialog .svc-license-btn--primary,
+[role="dialog"] .svc-license-btn--primary,
+[role="alertdialog"] .svc-license-btn--primary {
+	background: var(--color-primary-element) !important;
+	border-color: var(--color-primary-element) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+.svc-license-page .svc-license-btn--primary:hover,
+#app-content .svc-license-btn--primary:hover,
+#app-content-wrapper .svc-license-btn--primary:hover,
+.svc-license-modal .svc-license-btn--primary:hover,
+.svc-modal .svc-license-btn--primary:hover,
+.svc-dialog .svc-license-btn--primary:hover,
+dialog .svc-license-btn--primary:hover,
+[role="dialog"] .svc-license-btn--primary:hover,
+[role="alertdialog"] .svc-license-btn--primary:hover {
+	background: var(--color-primary-element-hover, var(--color-primary-element)) !important;
+	border-color: var(--color-primary-element-hover, var(--color-primary-element)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+.svc-license-page .svc-license-btn--primary:focus-visible,
+#app-content .svc-license-btn--primary:focus-visible,
+#app-content-wrapper .svc-license-btn--primary:focus-visible,
+.svc-license-modal .svc-license-btn--primary:focus-visible,
+.svc-modal .svc-license-btn--primary:focus-visible,
+.svc-dialog .svc-license-btn--primary:focus-visible,
+dialog .svc-license-btn--primary:focus-visible,
+[role="dialog"] .svc-license-btn--primary:focus-visible,
+[role="alertdialog"] .svc-license-btn--primary:focus-visible {
+	background: var(--color-primary-element-hover, var(--color-primary-element)) !important;
+	border-color: var(--color-primary-element-hover, var(--color-primary-element)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+	outline: 3px solid color-mix(in srgb, var(--color-primary-element) 55%, transparent);
+	outline-offset: 2px;
+}
+.svc-license-page .svc-license-btn--primary:active,
+#app-content .svc-license-btn--primary:active,
+#app-content-wrapper .svc-license-btn--primary:active,
+.svc-license-modal .svc-license-btn--primary:active,
+.svc-modal .svc-license-btn--primary:active,
+.svc-dialog .svc-license-btn--primary:active,
+dialog .svc-license-btn--primary:active,
+[role="dialog"] .svc-license-btn--primary:active,
+[role="alertdialog"] .svc-license-btn--primary:active {
+	background: var(--color-primary-element) !important;
+	border-color: var(--color-primary-element) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+
+.svc-license-page .svc-license-btn--secondary,
+#app-content .svc-license-btn--secondary,
+#app-content-wrapper .svc-license-btn--secondary,
+.svc-license-modal .svc-license-btn--secondary,
+.svc-modal .svc-license-btn--secondary,
+.svc-dialog .svc-license-btn--secondary,
+dialog .svc-license-btn--secondary,
+[role="dialog"] .svc-license-btn--secondary,
+[role="alertdialog"] .svc-license-btn--secondary {
+	background: var(--color-main-background) !important;
+	border-color: var(--color-border-maxcontrast, var(--color-border)) !important;
+	color: var(--color-main-text) !important;
+}
+.svc-license-page .svc-license-btn--secondary:hover,
+#app-content .svc-license-btn--secondary:hover,
+#app-content-wrapper .svc-license-btn--secondary:hover,
+.svc-license-modal .svc-license-btn--secondary:hover,
+.svc-dialog .svc-license-btn--secondary:hover,
+.svc-modal .svc-license-btn--secondary:hover,
+dialog .svc-license-btn--secondary:hover,
+[role="dialog"] .svc-license-btn--secondary:hover,
+[role="alertdialog"] .svc-license-btn--secondary:hover {
+	background: var(--color-background-hover, var(--color-main-background)) !important;
+	border-color: var(--color-border-maxcontrast, var(--color-border)) !important;
+	color: var(--color-main-text) !important;
+}
+.svc-license-page .svc-license-btn--secondary:focus-visible,
+#app-content .svc-license-btn--secondary:focus-visible,
+#app-content-wrapper .svc-license-btn--secondary:focus-visible,
+.svc-license-modal .svc-license-btn--secondary:focus-visible,
+.svc-dialog .svc-license-btn--secondary:focus-visible,
+.svc-modal .svc-license-btn--secondary:focus-visible,
+dialog .svc-license-btn--secondary:focus-visible,
+[role="dialog"] .svc-license-btn--secondary:focus-visible,
+[role="alertdialog"] .svc-license-btn--secondary:focus-visible {
+	background: var(--color-background-hover, var(--color-main-background)) !important;
+	border-color: var(--color-border-maxcontrast, var(--color-border)) !important;
+	color: var(--color-main-text) !important;
+	outline: 3px solid color-mix(in srgb, var(--color-primary-element) 55%, transparent);
+	outline-offset: 2px;
+}
+.svc-license-page .svc-license-btn--secondary:active,
+#app-content .svc-license-btn--secondary:active,
+#app-content-wrapper .svc-license-btn--secondary:active,
+.svc-license-modal .svc-license-btn--secondary:active,
+.svc-dialog .svc-license-btn--secondary:active,
+.svc-modal .svc-license-btn--secondary:active,
+dialog .svc-license-btn--secondary:active,
+[role="dialog"] .svc-license-btn--secondary:active,
+[role="alertdialog"] .svc-license-btn--secondary:active {
+	background: var(--color-main-background) !important;
+	border-color: var(--color-border-maxcontrast, var(--color-border)) !important;
+	color: var(--color-main-text) !important;
+}
+
+.svc-license-page .svc-license-btn--danger,
+#app-content .svc-license-btn--danger,
+#app-content-wrapper .svc-license-btn--danger,
+.svc-license-modal .svc-license-btn--danger,
+.svc-modal .svc-license-btn--danger,
+.svc-dialog .svc-license-btn--danger,
+dialog .svc-license-btn--danger,
+[role="dialog"] .svc-license-btn--danger,
+[role="alertdialog"] .svc-license-btn--danger {
+	background: var(--color-element-error, var(--color-error)) !important;
+	border-color: var(--color-element-error, var(--color-error)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+.svc-license-page .svc-license-btn--danger:hover,
+#app-content .svc-license-btn--danger:hover,
+#app-content-wrapper .svc-license-btn--danger:hover,
+.svc-license-modal .svc-license-btn--danger:hover,
+.svc-modal .svc-license-btn--danger:hover,
+.svc-dialog .svc-license-btn--danger:hover,
+dialog .svc-license-btn--danger:hover,
+[role="dialog"] .svc-license-btn--danger:hover,
+[role="alertdialog"] .svc-license-btn--danger:hover {
+	background: var(--color-element-error, var(--color-error)) !important;
+	border-color: var(--color-element-error, var(--color-error)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+.svc-license-page .svc-license-btn--danger:focus-visible,
+#app-content .svc-license-btn--danger:focus-visible,
+#app-content-wrapper .svc-license-btn--danger:focus-visible,
+.svc-license-modal .svc-license-btn--danger:focus-visible,
+.svc-modal .svc-license-btn--danger:focus-visible,
+.svc-dialog .svc-license-btn--danger:focus-visible,
+dialog .svc-license-btn--danger:focus-visible,
+[role="dialog"] .svc-license-btn--danger:focus-visible,
+[role="alertdialog"] .svc-license-btn--danger:focus-visible {
+	background: var(--color-element-error, var(--color-error)) !important;
+	border-color: var(--color-element-error, var(--color-error)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+	outline: 3px solid color-mix(in srgb, var(--color-element-error, var(--color-error)) 55%, transparent);
+	outline-offset: 2px;
+}
+.svc-license-page .svc-license-btn--danger:active,
+#app-content .svc-license-btn--danger:active,
+#app-content-wrapper .svc-license-btn--danger:active,
+.svc-license-modal .svc-license-btn--danger:active,
+.svc-modal .svc-license-btn--danger:active,
+.svc-dialog .svc-license-btn--danger:active,
+dialog .svc-license-btn--danger:active,
+[role="dialog"] .svc-license-btn--danger:active,
+[role="alertdialog"] .svc-license-btn--danger:active {
+	background: var(--color-element-error, var(--color-error)) !important;
+	border-color: var(--color-element-error, var(--color-error)) !important;
+	color: var(--color-primary-element-text, var(--color-primary-text)) !important;
+}
+
+/* ── Form elements ───────────────────────────────────────────── */
+.svc-license-field__label {
+	display: block;
+	margin: 0 0 var(--svc-space-2, 0.5rem);
+	font-weight: 600;
+	font-size: var(--svc-fs-sm, 0.875rem);
+}
+
+.svc-license-field__hint {
+	margin: var(--svc-space-2, 0.5rem) 0 0;
+	font-size: var(--svc-fs-sm, 0.875rem);
+	line-height: var(--svc-line-base, 1.5);
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+.svc-license-input,
+.svc-license-page .svc-license-input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: var(--svc-space-3, 0.75rem);
+	border: 2px solid var(--color-border-maxcontrast, var(--color-border));
+	border-radius: var(--svc-radius-sm, 8px);
+	/* background-color, never bare background: — the shorthand would reset
+	 * the native chevron on <select> consumers (select-background-shorthand). */
+	background-color: var(--color-main-background);
+	color: var(--color-main-text);
+	font: inherit;
+}
+
+.svc-license-input:focus-visible {
+	outline: 3px solid color-mix(in srgb, var(--color-primary-element) 55%, transparent);
+	outline-offset: 2px;
+	border-color: var(--color-primary-element);
+}
+
+.svc-license-input:disabled,
+.svc-license-input[aria-disabled='true'] {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.svc-license-key-input {
+	min-height: 6rem;
+	font-family: var(--font-face-monospace, ui-monospace, monospace);
+	font-size: var(--svc-fs-sm, 0.875rem);
+	line-height: 1.45;
+	resize: vertical;
+}
+
+.svc-license-instance-box {
+	margin-top: var(--svc-space-4, 1rem);
+	padding: var(--svc-space-4, 1rem);
+	border: 1px solid var(--color-border);
+	border-radius: var(--svc-radius-sm, 8px);
+	background: color-mix(in srgb, var(--color-primary-element) 6%, var(--color-main-background));
+}
+
+.svc-license-instance-box .svc-license-field__label { margin-bottom: 0; }
+
+.svc-license-instance-id {
+	display: block;
+	margin-top: var(--svc-space-2, 0.5rem);
+	padding: var(--svc-space-2, 0.5rem) var(--svc-space-3, 0.75rem);
+	font-family: var(--font-face-monospace, ui-monospace, monospace);
+	font-size: var(--svc-fs-sm, 0.875rem);
+	word-break: break-all;
+	background: var(--color-main-background);
+	border-radius: var(--svc-radius-sm, 8px);
+	border: 1px solid var(--color-border);
+}
+
+.svc-license-form__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--svc-space-3, 0.75rem);
+	margin-top: var(--svc-space-4, 1rem);
+}
+
+/* ── Current license details ─────────────────────────────────── */
+.svc-license-status {
+	margin-top: var(--svc-space-5, 1.25rem);
+	padding-top: var(--svc-space-5, 1.25rem);
+	border-top: 1px solid var(--color-border);
+}
+
+/* Neutralise Nextcloud core server.css definition-list styling. */
+.svc-license-status__grid dt,
+.svc-license-status__grid dd {
+	display: block;
+	width: auto;
+	padding: 0;
+	text-align: start;
+	white-space: normal;
+}
+
+.svc-license-status__title {
+	font-size: var(--svc-fs-md, 1rem);
+	font-weight: 600;
+	margin: 0 0 var(--svc-space-3, 0.75rem);
+}
+
+.svc-license-status__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+	gap: var(--svc-space-4, 1rem);
+	margin: 0;
+}
+
+.svc-license-status__item dt {
+	font-size: var(--svc-fs-xs, 0.8125rem);
+	font-weight: 600;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	margin: 0 0 var(--svc-space-1, 0.25rem);
+}
+
+.svc-license-status__item dd {
+	margin: 0;
+	font-size: var(--svc-fs-md, 1rem);
+	word-break: break-word;
+}
+
+.svc-license-status__purchase {
+	margin: var(--svc-space-4, 1rem) 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--svc-space-3, 0.75rem);
+}
+
+.svc-license-expiry-callout { margin-top: var(--svc-space-4, 1rem); }
+.svc-license-no-key-callout { margin-bottom: 0; }
+
+/* ── Seat picker combobox ────────────────────────────────────── */
+.svc-license-seat-picker { margin-bottom: var(--svc-space-5, 1.25rem); }
+
+.svc-license-search-wrap {
+	position: relative;
+	max-width: 32rem;
+}
+
+.svc-license-search-input { width: 100%; }
+
+.svc-license-seat-count {
+	margin: var(--svc-space-2, 0.5rem) 0 0;
+	font-size: var(--svc-fs-sm, 0.875rem);
+	font-weight: 600;
+}
+
+.svc-license-seats-full-hint {
+	color: var(--color-warning-text, var(--color-warning));
+	font-weight: 500;
+}
+
+.svc-license-assign-btn { margin-top: var(--svc-space-3, 0.75rem); }
+
+.svc-license-batch-result { margin-top: var(--svc-space-3, 0.75rem); }
+
+.svc-seat-search-results {
+	list-style: none;
+	position: absolute;
+	z-index: 20;
+	left: 0;
+	right: 0;
+	margin: var(--svc-space-1, 0.25rem) 0 0;
+	padding: 0;
+	border: 2px solid var(--color-border);
+	border-radius: var(--svc-radius-sm, 8px);
+	background: var(--color-main-background);
+	max-height: 14rem;
+	overflow-y: auto;
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--color-main-text) 12%, transparent);
+}
+
+.svc-seat-search-results li { margin: 0; }
+
+.svc-seat-search-results li[role='option'] {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	min-height: var(--svc-touch, 44px);
+	padding: var(--svc-space-3, 0.75rem) var(--svc-space-4, 1rem);
+	color: var(--color-main-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	box-sizing: border-box;
+}
+
+.svc-seat-search-results li[role='option']:hover {
+	background: var(--color-background-hover);
+}
+
+/* Keyboard cursor (aria-activedescendant target): ring + hover tint —
+   deliberately distinct from the selection affordance below, and placed
+   first so a selected+active row keeps its selection tint. */
+.svc-seat-search-results li[role='option'].is-active {
+	background: var(--color-background-hover);
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: -2px;
+}
+
+/* Selection truth: tint + edge bar + painted check live on
+   aria-selected only — the highlight path must never write it. */
+.svc-seat-search-results li[role='option'][aria-selected='true'] {
+	background: color-mix(in srgb, var(--color-primary-element) 14%, transparent);
+	box-shadow: inset 3px 0 0 var(--color-primary-element);
+}
+
+.svc-seat-search-results__label {
+	display: flex;
+	align-items: center;
+	gap: var(--svc-space-3, 0.75rem);
+	width: 100%;
+	cursor: pointer;
+}
+
+.svc-seat-search-results__check {
+	width: 1.1rem;
+	height: 1.1rem;
+	margin: 0;
+	flex: 0 0 auto;
+	display: inline-block;
+	position: relative;
+	box-sizing: border-box;
+	border: 1px solid var(--color-border-dark, var(--color-border));
+	border-radius: var(--svc-radius-sm, 3px);
+	background: var(--color-main-background);
+}
+
+.svc-seat-search-results li[role='option'][aria-selected='true'] .svc-seat-search-results__check {
+	background: var(--color-primary-element);
+	border-color: var(--color-primary-element);
+}
+
+.svc-seat-search-results li[role='option'][aria-selected='true'] .svc-seat-search-results__check::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	top: 45%;
+	width: 30%;
+	height: 55%;
+	border: solid var(--color-primary-element-text, var(--color-primary-text));
+	border-width: 0 2px 2px 0;
+	transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.svc-seat-search-results__empty {
+	padding: var(--svc-space-3, 0.75rem) var(--svc-space-4, 1rem);
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	font-size: var(--svc-fs-sm, 0.875rem);
+}
+
+/* ── Seats / devices tables ──────────────────────────────────── */
+.svc-license-seats-table-wrap { margin-top: var(--svc-space-3, 0.75rem); }
+
+/* Self-contained table styling: NC core server.css sets
+   table { white-space: nowrap; border-collapse: separate }. */
+.svc-license-seats-table {
+	width: 100%;
+	border-collapse: collapse;
+	border-spacing: 0;
+	white-space: normal;
+}
+
+.svc-license-seats-table th,
+.svc-license-seats-table td {
+	padding: var(--svc-space-3, 0.75rem) var(--svc-space-4, 1rem);
+	text-align: start;
+	vertical-align: middle;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	border-bottom: 1px solid var(--color-border);
+}
+
+.svc-license-seats-table thead th {
+	font-weight: 600;
+	font-size: var(--svc-fs-sm, 0.875rem);
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	background: var(--color-background-dark, var(--color-background-hover));
+}
+
+.svc-license-seats-table tbody tr:last-child td { border-bottom: none; }
+.svc-license-seats-table tbody tr:hover { background: var(--color-background-hover); }
+
+.svc-license-seats-table td.actions-cell {
+	text-align: end;
+	white-space: nowrap;
+}
+
+.svc-license-table-actions {
+	display: inline-flex;
+	gap: var(--svc-space-2, 0.5rem);
+}
+
+.svc-license-user-id {
+	font-size: var(--svc-fs-xs, 0.8125rem);
+	padding: 0.1rem 0.35rem;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--color-main-text) 6%, transparent);
+}
+
+/* ── Empty states ────────────────────────────────────────────── */
+.svc-license-empty-state {
+	padding: var(--svc-space-5, 1.25rem) var(--svc-space-4, 1rem);
+	text-align: center;
+}
+
+.svc-license-empty-state__title {
+	margin: 0 0 var(--svc-space-1, 0.25rem);
+	font-weight: 600;
+}
+
+.svc-license-empty-state__text {
+	margin: 0;
+	font-size: var(--svc-fs-sm, 0.875rem);
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+
+/* ── Devices card ────────────────────────────────────────────── */
+.svc-license-terminal-summary {
+	margin: 0 0 var(--svc-space-4, 1rem);
+	font-size: var(--svc-fs-md, 1rem);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.svc-license-terminal-form { margin-bottom: var(--svc-space-4, 1rem); }
+
+.svc-license-terminal-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	gap: var(--svc-space-4, 1rem);
+}
+
+.svc-license-terminal-field { min-width: 0; }
+
+.svc-license-token-value {
+	display: block;
+	margin: 0 0 var(--svc-space-4, 1rem);
+	padding: var(--svc-space-3, 0.75rem);
+	font-family: var(--font-face-monospace, ui-monospace, monospace);
+	font-size: var(--svc-fs-sm, 0.875rem);
+	word-break: break-all;
+	white-space: pre-wrap;
+	background: color-mix(in srgb, var(--color-main-text) 5%, var(--color-main-background));
+	border: 1px solid var(--color-border);
+	border-radius: var(--svc-radius-sm, 8px);
+	max-height: 10rem;
+	overflow-y: auto;
+}
+
+/* ── Confirmation / token modals ─────────────────────────────── */
+.svc-license-modal::backdrop {
+	background: var(--svc-scrim, color-mix(in srgb, var(--color-main-text) 45%, transparent));
+}
+
+.svc-license-modal {
+	margin: auto;
+	padding: var(--svc-space-5, 1.25rem);
+	max-width: min(28rem, calc(100vw - 2rem));
+	width: 100%;
+	border: 2px solid var(--color-primary-element);
+	border-radius: var(--svc-radius-lg, 12px);
+	background: var(--color-main-background);
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--color-main-text) 12%, transparent);
+	box-sizing: border-box;
+}
+
+/* Nextcloud core's reset prints `dialog { display: block }` at author
+   origin — it outranks the UA `dialog:not([open]) { display: none }`
+   rule, so a closed license modal would still paint (and catch clicks /
+   enter the a11y tree) mid-page. Re-hide it explicitly. */
+.svc-license-modal:not([open]) {
+	display: none;
+}
+
+.svc-license-modal h3 {
+	margin: 0 0 var(--svc-space-2, 0.5rem);
+	font-size: var(--svc-fs-lg, 1.125rem);
+}
+
+.svc-license-modal__hint {
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	margin: 0 0 var(--svc-space-4, 1rem);
+	line-height: var(--svc-line-base, 1.5);
+}
+
+.svc-license-modal__actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--svc-space-3, 0.75rem);
+}
+
+body.svc-license-modal-open { overflow: hidden; }
+
+/* ── Responsive ──────────────────────────────────────────────── */
+@media (max-width: 480px) {
+	.svc-license-stat-grid { grid-template-columns: 1fr; }
+	.svc-license-status__grid { grid-template-columns: 1fr; }
+
+	.svc-license-form__actions .svc-license-btn,
+	.svc-license-modal__actions .svc-license-btn {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+}
+
+/* Mobile table → labeled rows (design-system §3.7) */
+@media (max-width: 768.98px) {
+	.svc-license-seats-table thead { display: none; }
+
+	.svc-license-seats-table,
+	.svc-license-seats-table tbody,
+	.svc-license-seats-table tr,
+	.svc-license-seats-table td { display: block; width: 100%; }
+
+	.svc-license-seats-table tr {
+		border: 1px solid var(--color-border);
+		border-radius: var(--svc-radius-sm, 8px);
+		margin-bottom: var(--svc-space-3, 0.75rem);
+		padding: var(--svc-space-2, 0.5rem) 0;
+	}
+
+	.svc-license-seats-table td {
+		border-bottom: none;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: var(--svc-space-3, 0.75rem);
+	}
+
+	.svc-license-seats-table td::before {
+		content: attr(data-label);
+		font-weight: 600;
+		font-size: var(--svc-fs-xs, 0.8125rem);
+		color: var(--svc-muted, var(--color-text-maxcontrast));
+	}
+
+	.svc-license-seats-table td.actions-cell { text-align: start; }
+}
+
+@media (forced-colors: active) {
+	.svc-license-stat-tile,
+	.svc-license-modal,
+	.svc-license-card { border-color: CanvasText; }
+
+	.svc-license-meter__fill { background: Highlight; }
+}

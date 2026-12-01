@@ -1,0 +1,122 @@
+<?xml version="1.0"?>
+<!--
+  - SPDX-FileCopyrightText: 2026 Alexander Mäule <info@software-by-design.de>
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+	<id>surveycheck</id>
+	<name>SurveyCheck</name>
+	<name lang="de">SurveyCheck</name>
+	<summary>Surveys, polls and votes with tracked invitations, verified-anonymous ballots and suggestion polls</summary>
+	<summary lang="de">Umfragen, Abstimmungen und Votings mit nachverfolgten Einladungen, nachweisbar anonymen Ballots und Vorschlags-Polls</summary>
+	<description><![CDATA[
+# SurveyCheck: surveys, polls and votes that close the loop
+
+SurveyCheck lets your organisation build a questionnaire or poll, point it at the right people — a Nextcloud group, a Circle, or a list of customer e-mails — and know who has answered, who hasn't, and what the answers look like, with reminders and escalation when participation lags.
+
+**Free AGPL web app** for internal use; the external-delivery and automation layer is licensed per author/manager seat (SVC2).
+
+## Highlights
+
+- Internal assignments to users, groups and Circles with due dates, reminders and a participation matrix
+- External invitations: per-e-mail single-use links, tracked, with unsubscribe/opt-out honoured at send time
+- Open anonymous links, voting codes (paper-ballot model for works councils and member assemblies) and website embeds bound to declared domains
+- Three anonymity tiers enforced in the schema, not in templates: anonymous means unlinkable by construction
+- Suggestion polls: respondents propose options (ideas, dates) others vote on — Doodle-style scheduling with a winner view
+- Live results with a strict n≥5 floor everywhere, exports (CSV/ODS/PDF board report), trends and quorum/majority view
+- Suite triggers: CSAT on resolved tickets, NPS on won deals, post-course feedback — surveys nobody had to send manually
+- Respondent theming (NC-inherited, presets, contrast-gated custom themes), QR posters, one-tap e-mail voting, kiosk mode
+- Translations (English, German), WCAG 2.1 AA, full keyboard support
+
+## Requirements
+
+- Nextcloud 32–35 · PHP 8.2+
+	]]></description>
+	<description lang="de"><![CDATA[
+# SurveyCheck: Umfragen, die den Kreis schließen
+
+SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen Personen — Nextcloud-Gruppen, Circles oder Kunden-E-Mail-Listen — und zeigt, wer geantwortet hat, wer nicht, und wie die Antworten aussehen. Mit Erinnerungen und Eskalation, wenn die Beteiligung hinkt.
+
+**Kostenlose AGPL-Web-App** für interne Nutzung; externe Zustellung und Automatisierung sind pro Autor-/Manager-Sitz lizenziert (SVC2).
+
+## Highlights
+
+- Interne Zuweisungen an Benutzer, Gruppen und Circles mit Fristen, Erinnerungen und Beteiligungs-Matrix
+- Externe Einladungen: Einmal-Links pro E-Mail, nachverfolgt, mit Abmeldung/Opt-out zum Sendezeitpunkt
+- Offene anonyme Links, Voting-Codes (Papierballot-Modell für Betriebsrat und Mitgliederversammlung) und Website-Embeds
+- Drei Anonymitätsstufen, im Schema erzwungen statt in Templates: anonym heißt konstruktionsbedingt nicht verknüpfbar
+- Vorschlags-Polls: Teilnehmende schlagen Optionen vor (Ideen, Termine), über die abgestimmt wird — Doodle-artige Terminfindung
+- Live-Ergebnisse mit strikter n≥5-Schwelle, Exporte (CSV/ODS/PDF), Trends und Quorum-/Mehrheits-Ansicht
+- Suite-Trigger: CSAT bei gelösten Tickets, NPS bei gewonnenen Deals, Feedback nach Kursen
+- Respondent-Theming, QR-Poster, Ein-Klick-Abstimmung per E-Mail, Kiosk-Modus
+- Übersetzungen (Deutsch, Englisch), WCAG 2.1 AA, vollständige Tastaturbedienung
+
+## Voraussetzungen
+
+- Nextcloud 32–35 · PHP 8.2+
+	]]></description>
+	<version>1.0.3</version>
+	<licence>agpl</licence>
+	<author mail="info@software-by-design.de" homepage="https://nextcloud.software-by-design.de/">Alexander Mäule</author>
+	<namespace>SurveyCheck</namespace>
+	<category>organization</category>
+	<website>https://nextcloud.software-by-design.de/</website>
+	<bugs>https://github.com/aSoftwareByDesignRepository/nextcloud-surveycheck/issues</bugs>
+	<repository type="git">https://github.com/aSoftwareByDesignRepository/nextcloud-surveycheck.git</repository>
+	<documentation>
+		<user>https://github.com/aSoftwareByDesignRepository/nextcloud-surveycheck#readme</user>
+		<admin>https://github.com/aSoftwareByDesignRepository/nextcloud-surveycheck#readme</admin>
+	</documentation>
+	<dependencies>
+		<php min-version="8.2" max-version="8.5"/>
+		<nextcloud min-version="32" max-version="35"/>
+		<database>mysql</database>
+		<database>pgsql</database>
+	</dependencies>
+	<background-jobs>
+		<job>OCA\SurveyCheck\BackgroundJob\OutboxJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\ReminderJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\ScheduledSendJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\MembershipReconcileJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\RetentionJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\IdempotencyPurgeJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\TriggerJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\AlertJob</job>
+		<job>OCA\SurveyCheck\BackgroundJob\AiWorkerJob</job>
+	</background-jobs>
+	<keywords>
+		<keyword>survey</keyword>
+		<keyword>poll</keyword>
+		<keyword>vote</keyword>
+		<keyword>feedback</keyword>
+		<keyword>doodle</keyword>
+	</keywords>
+	<!-- Menu entry via NavGate — the access door decides who sees it. -->
+	<settings>
+		<admin>OCA\SurveyCheck\Settings\AdminSettings</admin>
+		<admin-section>OCA\SurveyCheck\Settings\AdminSection</admin-section>
+	</settings>
+	<commands>
+		<command>OCA\SurveyCheck\Command\UpgradeBackupCommand</command>
+		<command>OCA\SurveyCheck\Command\ImportFormsCommand</command>
+		<command>OCA\SurveyCheck\Command\ConfigExportCommand</command>
+		<command>OCA\SurveyCheck\Command\ConfigImportCommand</command>
+		<command>OCA\SurveyCheck\Command\ConfigReconcileCommand</command>
+	</commands>
+	<repair-steps>
+		<install>
+			<step>OCA\SurveyCheck\Repair\EnsureSurveyCheckSchema</step>
+			<step>OCA\SurveyCheck\Repair\EnsureSurveyCheckDefaults</step>
+		</install>
+		<post-migration>
+			<step>OCA\SurveyCheck\Repair\EnsureSurveyCheckSchema</step>
+			<step>OCA\SurveyCheck\Repair\EnsureSurveyCheckDefaults</step>
+		</post-migration>
+		<pre-migration>
+			<step>OCA\SurveyCheck\Repair\BackupBeforeUpdate</step>
+		</pre-migration>
+		<uninstall>
+			<step>OCA\SurveyCheck\Repair\UninstallDropTables</step>
+		</uninstall>
+	</repair-steps>
+</info>

@@ -1,0 +1,15 @@
+{
+    "name": "surveycheck",
+    "version": "1.0.3",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "e2e": "playwright test",
+        "test:a11y": "playwright test tests/e2e/smoke.spec.js",
+        "test:js": "node tests/js/app-feedback.test.cjs"
+    },
+    "devDependencies": {
+        "@axe-core/playwright": "^4.10.2",
+        "@playwright/test": "^1.55.0"
+    }
+}
