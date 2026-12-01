@@ -79,6 +79,12 @@
 .svc-choice:has(input:checked) { border-color: var(--svc-primary); background: color-mix(in srgb, var(--svc-primary) 8%, var(--svc-surface)); }
 .svc-choice input { margin-top: 4px; }
 .svc-choice__label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.svc-choice__seed {
+	display: inline-block;
+	margin-inline-start: 0.35rem;
+	color: var(--svc-muted);
+	font-weight: 400;
+}
 .svc-choice--consent {
 	border-inline-start: 3px solid var(--svc-primary);
 	font-weight: 500;
