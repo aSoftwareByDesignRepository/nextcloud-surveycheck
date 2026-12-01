@@ -47,6 +47,8 @@ class OptionService
 	 */
 	public function seedOptions(Question $question, array $seeds): void
 	{
+		$cfg = json_decode((string)$question->getPayloadJson(), true) ?: [];
+		$pinSeeds = (($cfg['suggest'] ?? [])['pin_seed'] ?? true) === true;
 		$ord = 0;
 		foreach ($seeds as $text) {
 			$row = new SvcOption();
@@ -54,7 +56,7 @@ class OptionService
 			$row->setSource('seed');
 			$row->setText($this->sanitize->suggestionText((string)$text, 255));
 			$row->setStatus('approved');
-			$row->setPinned(0);
+			$row->setPinned($pinSeeds ? 1 : 0);
 			$row->setOrd($ord++);
 			$now = new \DateTime('now', new \DateTimeZone('UTC'));
 			$row->setCreatedAt($now);
@@ -143,16 +145,26 @@ class OptionService
 		$pinned = [];
 		$rest = [];
 		foreach ($rows as $r) {
-			if ($pinSeeds && $r->getPinned() === 1) {
+			// Seeds are the author-pinned pool when pin_seed is on. The source
+			// check also covers rows created before the pinned flag was written
+			// correctly; pin_seed=false still leaves seeds in the fair shuffle.
+			if ($pinSeeds && ($r->getPinned() === 1 || $r->getSource() === 'seed')) {
 				$pinned[] = $r;
 			} else {
 				$rest[] = $r;
 			}
 		}
+		usort($pinned, static function (SvcOption $a, SvcOption $b): int {
+			$byOrd = $a->getOrd() <=> $b->getOrd();
+			return $byOrd !== 0 ? $byOrd : ((int)$a->getId() <=> (int)$b->getId());
+		});
 		usort($rest, static function (SvcOption $a, SvcOption $b) use ($respondentKey): int {
 			$ha = hash('sha256', 'svc-shuffle|' . $respondentKey . '|' . $a->getId());
 			$hb = hash('sha256', 'svc-shuffle|' . $respondentKey . '|' . $b->getId());
-			return strcmp($ha, $hb);
+			$byHash = strcmp($ha, $hb);
+			// A sha256 collision is practically impossible, but the comparator
+			// must still be total: never fall back to insertion order (NN-14).
+			return $byHash !== 0 ? $byHash : ((int)$a->getId() <=> (int)$b->getId());
 		});
 		return array_merge($pinned, $rest);
 	}
@@ -185,6 +197,116 @@ class OptionService
 		}
 		$option->setStatus($to);
 		$option->setUpdatedAt($now);
+	}
+
+	/**
+	 * Votes ever cast on an option (US-027 gate). Counted over ALL answer
+	 * rows of the question — including superseded responses — because a
+	 * vote cast even once means the text is part of response history.
+	 * Covers both stored shapes: choice ballots (`option_ids` list) and
+	 * scheduling ballots (`votes` map keyed by option id).
+	 *
+	 * ponytail: O(answers of question) PHP-side decode per edit/withdraw
+	 * call; fine at poll scale, upgrade path is a materialized vote-count
+	 * column. Fail-closed: when the answer mapper is unavailable the
+	 * count is unknown and the caller must treat the option as locked.
+	 */
+	public function votesCast(int $questionId, int $optionId): int
+	{
+		if ($this->answers === null) {
+			return PHP_INT_MAX; // unknown → treat as locked, never silently editable
+		}
+		$needle = (string)$optionId;
+		$count = 0;
+		foreach ($this->answers->listValuesForQuestion($questionId) as $json) {
+			$value = json_decode($json, true);
+			if (!is_array($value)) {
+				continue;
+			}
+			if (isset($value['option_ids']) && is_array($value['option_ids'])
+				&& in_array($needle, array_map('strval', $value['option_ids']), true)) {
+				$count++;
+				continue;
+			}
+			if (isset($value['votes']) && is_array($value['votes'])
+				&& array_key_exists($needle, $value['votes'])) {
+				$count++;
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * US-027 owner edit. Editable while `pending` (pre-moderation — no
+	 * votes can exist) or while `approved` with zero votes cast (AC-1).
+	 * Once any vote exists the text is response history: refused with the
+	 * merge/copy path explained (AC-2, edge 27). The row is never deleted
+	 * and votes are never rewritten — history stays interpretable.
+	 *
+	 * Race ceiling: the vote count and the CAS update are not one
+	 * transaction; a vote landing in the microsecond window could attach
+	 * to the new text. The window is one statement wide and the failure
+	 * direction is cosmetic, not data loss — documented, accepted.
+	 *
+	 * @throws DomainException|ValidationException
+	 */
+	public function editOwn(SvcOption $option, Question $question, Survey $survey, string $rawText, string $actorUid): SvcOption
+	{
+		if ($option->getSource() !== 'suggested') {
+			throw ValidationException::notFound(); // seeds are author content, not owner-editable here
+		}
+		if (!in_array($option->getStatus(), ['pending', 'approved'], true)) {
+			throw new DomainException('state_conflict', 'This suggestion can no longer be edited.', 409);
+		}
+		$cfg = json_decode((string)$question->getPayloadJson(), true) ?: [];
+		$maxLen = (int)(($cfg['suggest'] ?? [])['max_len'] ?? 120);
+		$text = $this->sanitize->suggestionText($rawText, $maxLen);
+		if ($text === '') {
+			throw ValidationException::field('text', 'required');
+		}
+		if ($option->getStatus() === 'approved' && $this->votesCast((int)$question->getId(), (int)$option->getId()) > 0) {
+			throw new DomainException('suggestion_locked',
+				'Votes have already been cast on this suggestion, so its text is part of the response history. Withdraw it and add a corrected copy, or ask a moderator to merge it.', 409);
+		}
+		if ($this->options->updateTextCas((int)$option->getId(), $option->getStatus(), $text) !== 1) {
+			throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+		}
+		$option->setText($text);
+		$this->audit->record('option.edit', $actorUid, (int)$survey->getId(),
+			['option_id' => (int)$option->getId(), 'status' => $option->getStatus()]);
+		return $option;
+	}
+
+	/**
+	 * US-027 owner withdraw. The row transitions to `withdrawn` — never
+	 * deleted: audit trail, moderation funnel and any historical reference
+	 * stay intact. Allowed while `pending` (no votes possible) or while
+	 * `approved` with zero votes cast; with votes present the option is
+	 * response history and only the moderation remove/merge path applies.
+	 *
+	 * `withdrawn` is a new status VALUE, not a schema change — the column
+	 * is a length-10 string and every consumer filters by explicit status
+	 * lists, so unlisted states simply never render.
+	 *
+	 * @throws DomainException|ValidationException
+	 */
+	public function withdrawOwn(SvcOption $option, Survey $survey, string $actorUid): void
+	{
+		if ($option->getSource() !== 'suggested') {
+			throw ValidationException::notFound();
+		}
+		if (!in_array($option->getStatus(), ['pending', 'approved'], true)) {
+			throw new DomainException('state_conflict', 'This suggestion is already withdrawn or moderated.', 409);
+		}
+		if ($option->getStatus() === 'approved' && $this->votesCast($option->getQuestionId(), (int)$option->getId()) > 0) {
+			throw new DomainException('suggestion_locked',
+				'Votes have already been cast on this suggestion. Ask a moderator to remove or merge it instead — withdrawing would hide live votes.', 409);
+		}
+		if ($this->options->transitionStatus((int)$option->getId(), $option->getStatus(), 'withdrawn') !== 1) {
+			throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+		}
+		$this->audit->record('option.withdraw', $actorUid, (int)$survey->getId(),
+			['option_id' => (int)$option->getId(), 'from' => $option->getStatus()]);
 	}
 
 	/**

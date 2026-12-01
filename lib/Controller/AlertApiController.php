@@ -103,7 +103,11 @@ class AlertApiController extends Controller
 				throw ValidationException::field('kind', 'kind_invalid');
 			}
 			$threshold = $this->intParam('threshold');
-			if ($threshold === null || $threshold < 1 || $threshold > 100) {
+			// response_rate is a percent (1–100); moderation_queue is a queue
+			// LENGTH — capping it at 100 would make larger backlogs
+			// unconfigurable (semantics verified against AlertService).
+			$maxThreshold = $kind === 'response_rate' ? 100 : 100000;
+			if ($threshold === null || $threshold < 1 || $threshold > $maxThreshold) {
 				throw ValidationException::field('threshold', 'threshold_invalid');
 			}
 			$daysLeft = $this->intParam('days_left');

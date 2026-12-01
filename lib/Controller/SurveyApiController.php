@@ -32,6 +32,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -69,6 +70,8 @@ class SurveyApiController extends Controller
 		private readonly \OCA\SurveyCheck\Service\TokenService $tokens,
 		private readonly \OCP\Defaults $defaults,
 		private readonly \OCA\SurveyCheck\Service\TemplateService $templates,
+		private readonly \OCA\SurveyCheck\Service\RoleService $roles,
+		private readonly IGroupManager $groupManager,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -101,7 +104,38 @@ class SurveyApiController extends Controller
 	{
 		$uid = $this->uid();
 		$list = [];
+		if ($uid === '' || !$this->roles->mayEnter($uid)) {
+			return new DataResponse(['success' => true, 'surveys' => $list]);
+		}
+		$byId = [];
 		foreach ($this->surveyMapper->listForOwner($uid) as $s) {
+			$byId[(int)$s->getId()] = $s;
+		}
+		// Shared surveys must appear beside owned ones: ACL grants are the
+		// collaboration contract, not a hidden second listing. Direct user and
+		// group grants are indexed; effective level is re-evaluated before
+		// serialization so stale/contradictory rows cannot widen visibility.
+		$grants = $this->aclMapper->listForUser($uid);
+		$user = $this->userSession->getUser();
+		if ($user !== null) {
+			$grants = array_merge($grants, $this->aclMapper->listForGroups(
+				$this->groupManager->getUserGroupIds($user)));
+		}
+		foreach ($grants as $grant) {
+			$surveyId = (int)$grant->getSurveyId();
+			if (isset($byId[$surveyId])) {
+				continue;
+			}
+			$s = $this->surveyMapper->find($surveyId);
+			if ($s !== null && $this->acl->atLeast($s, $uid, 'viewer')) {
+				$byId[$surveyId] = $s;
+			}
+		}
+		$surveys = array_values($byId);
+		usort($surveys, static function ($a, $b): int {
+			return $b->getUpdatedAt() <=> $a->getUpdatedAt();
+		});
+		foreach ($surveys as $s) {
 			$list[] = $this->surveyJson($s, $uid);
 		}
 		return new DataResponse(['success' => true, 'surveys' => $list]);
@@ -212,6 +246,18 @@ class SurveyApiController extends Controller
 			$s = $this->surveys->findForUser($id, $this->uid(), 'manager');
 			$this->surveys->reopen($s, $this->uid());
 			return new DataResponse(['success' => true, 'status' => 'open']);
+		} catch (\Throwable $e) {
+			return $this->fail($e);
+		}
+	}
+
+	#[NoAdminRequired]
+	public function archive(int $id): DataResponse
+	{
+		try {
+			$s = $this->surveys->findForUser($id, $this->uid(), 'manager');
+			$this->surveys->archive($s, $this->uid());
+			return new DataResponse(['success' => true, 'status' => 'archived']);
 		} catch (\Throwable $e) {
 			return $this->fail($e);
 		}
@@ -651,6 +697,7 @@ class SurveyApiController extends Controller
 					'section' => $q->getSection(), 'section_title' => $q->getSectionTitle(),
 					'type' => $q->getType(), 'title' => $q->getTitle(),
 					'help' => $q->getHelpText(), 'required' => $q->getRequired() === 1,
+				'demographic' => $q->getDemographic() === 1,
 					'payload' => json_decode((string)$q->getPayloadJson(), true) ?: [],
 				];
 			}

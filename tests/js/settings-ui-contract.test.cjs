@@ -53,6 +53,7 @@ assert(pages.includes("mount.hasAttribute('data-svc-settings-locked')"), 'settin
 assert(pages.includes('window.SurveyCheckApi'), 'transfer API bridge exists');
 assert(pages.includes('window.SurveyCheckMessaging'), 'transfer messaging bridge exists');
 assert(pages.includes("fd.append('file', file)"), 'transfer bridge uploads multipart file');
+assert(pages.includes('window.oc_requestToken') && pages.includes('meta[name="requesttoken"]'), 'transfer bridge has a request-token fallback');
 
 // Access door: no raw comma-separated UID/GID inputs; directory picker uses
 // kernel combobox+chips backed by the Nextcloud directory autocomplete endpoint.

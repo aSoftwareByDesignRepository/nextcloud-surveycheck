@@ -188,7 +188,8 @@ class PublicController extends Controller
 			return $this->standalone('guest-code', $this->boot($survey) + [
 				'form_token' => $this->formTokens->mint(FormTokenService::KIND_CODE_ENTRY, $this->ip(), $this->tokens->hash($token)),
 				'submit_url' => $this->urlGenerator->linkToRoute('surveycheck.public.codeSubmit', ['token' => $token]),
-				'questions' => $this->questionDefsFor($survey),
+				'questions' => $this->questionDefsFor($survey,
+					$this->ballotOrderKey($this->tokens->hash($token), 'code')),
 			]);
 		} catch (DomainException $e) {
 			return $this->limited($e);
@@ -426,20 +427,42 @@ class PublicController extends Controller
 
 	// ── renderers ───────────────────────────────────────────────────
 
-	private function questionDefsFor(Survey $survey): array
+	/**
+	 * Deterministic shuffle identity for respondent-facing ballots.
+	 *
+	 * Invitation credentials are respondent-scoped, so they give the full NN-14
+	 * guarantee: stable for this invitee, different from other invitees. Open
+	 * links and code-entry pages deliberately have no storable respondent
+	 * identity before the ballot is cast; their credential is channel-scoped.
+	 * Using it is the privacy-preserving approximation: the order is stable and
+	 * no longer global insertion order, while we do not invent or store an IP,
+	 * browser-fingerprint, user-agent, or pseudonymous respondent key merely to
+	 * shuffle a ballot. The documented limitation is that respondents entering
+	 * through the same anonymous channel share that channel rotation.
+	 */
+	private function ballotOrderKey(string $credentialHash, string $channel): string
+	{
+		return $channel . '|' . $credentialHash;
+	}
+
+	private function questionDefsFor(Survey $survey, string $ballotOrderKey): array
 	{
 		$questionDefs = [];
 		foreach ($this->questions->listForSurvey((int)$survey->getId()) as $q) {
 			$type = $q->getType();
+			$payload = json_decode((string)$q->getPayloadJson(), true) ?: [];
 			$approved = null;
 			if (in_array($type, ['suggest_choice', 'suggest_schedule'], true)) {
 				$approved = [];
-				foreach ($this->optionMapper->listApproved((int)$q->getId()) as $o) {
+				$pinSeeds = (($payload['suggest'] ?? [])['pin_seed'] ?? true) === true;
+				foreach ($this->options->ballotOrder($q, $ballotOrderKey, $pinSeeds) as $o) {
+					$isSeed = $o->getSource() === 'seed';
 					$approved[] = [
 						'id' => (int)$o->getId(),
 						'text' => $o->getText(),
 						'date' => $o->getDateValue()?->format('Y-m-d'),
-						'pinned' => $o->getPinned() === 1,
+						'pinned' => $pinSeeds && ($o->getPinned() === 1 || $isSeed),
+						'organizer_set' => $isSeed,
 					];
 				}
 			}
@@ -450,7 +473,7 @@ class PublicController extends Controller
 				'title' => $q->getTitle(),
 				'help' => $q->getHelpText(),
 				'required' => $q->getRequired() === 1,
-				'payload' => json_decode((string)$q->getPayloadJson(), true) ?: [],
+				'payload' => $payload,
 				'approved_options' => $approved,
 				'info_html' => $type === 'info'
 					? $this->infoHtml((string)($q->getPayloadJson() ?? '')) : null,
@@ -461,7 +484,7 @@ class PublicController extends Controller
 
 	private function ballotPage(Survey $survey, string $credentialHash, string $channel, bool $embed, bool $kiosk, ?string $frameAncestors = null, ?string $token = null, array $initialAnswers = [], bool $needsAmendKey = false): TemplateResponse
 	{
-		$questionDefs = $this->questionDefsFor($survey);
+		$questionDefs = $this->questionDefsFor($survey, $this->ballotOrderKey($credentialHash, $channel));
 		return $this->standalone('guest-ballot', $this->boot($survey) + [
 			'questions' => $questionDefs,
 			'initial_answers' => $initialAnswers,
@@ -496,6 +519,7 @@ class PublicController extends Controller
 			'allow_change' => $survey->getAllowChange() === 1,
 			'branding' => $this->config->getBool('guest_page_branding'),
 			'org_name' => $this->config->get('org_name'),
+			'tier' => $survey->getTier(),
 		];
 	}
 

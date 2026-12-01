@@ -131,7 +131,10 @@ class LicenseController extends Controller
 			$this->requireAdmin();
 			$key = $this->strParam('licenseKey');
 			if ($key === '') {
-				// Legacy/shared-page alias.
+				// UI/legacy aliases.
+				$key = $this->strParam('license_key');
+			}
+			if ($key === '') {
 				$key = $this->strParam('key');
 			}
 			if (trim($key) === '') {

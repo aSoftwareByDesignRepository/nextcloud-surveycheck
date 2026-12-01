@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SurveyCheck\Service;
 
 use OCA\SurveyCheck\Db\AssignmentMapper;
+use OCA\SurveyCheck\Db\Invitation;
 use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\Survey;
@@ -149,7 +150,7 @@ class ReminderService
 				if ($offset === null) {
 					continue;
 				}
-				$outboxId = $this->enqueueInvitationReminder($survey, $inv, $now, null);
+				$outboxId = $this->enqueueInvitationReminder($survey, $inv, $now, $offset);
 				if ($outboxId !== null) {
 					$sent++;
 				}
@@ -168,7 +169,7 @@ class ReminderService
 	 *
 	 * @return int|null outbox row id when a NEW row was created
 	 */
-	private function enqueueInvitationReminder(Survey $survey, \OCA\SurveyCheck\Db\Invitation $inv, \DateTimeInterface $now, ?int $offset): ?int
+	private function enqueueInvitationReminder(Survey $survey, Invitation $inv, \DateTimeInterface $now, ?int $offset): ?int
 	{
 		$original = $this->outbox->payloadForInvitation((int)$inv->getId()) ?? [];
 		$payload = [

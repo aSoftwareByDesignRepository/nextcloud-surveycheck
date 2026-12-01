@@ -34,9 +34,9 @@ include __DIR__ . '/common/page-start.php';
 			<?php else: ?>
 			<section class="svc-panel" aria-labelledby="svc-set-license-title"
 				data-svc-license
-				data-endpoint-status="/admin/license"
-				data-endpoint-apply="/admin/license"
-				data-endpoint-clear="/admin/license/clear">
+				data-endpoint-status="/license"
+				data-endpoint-apply="/license"
+				data-endpoint-clear="/license/clear">
 				<h2 id="svc-set-license-title"><?php p($l->t('License')); ?></h2>
 				<div data-svc-license-status>
 					<p class="svc-muted"><?php p($l->t('Loading license status…')); ?></p>

@@ -105,7 +105,7 @@ class QuestionTypeRegistry
 			'text_short' => $this->ansText($value, (int)($payload['max_len'] ?? 500)),
 			'text_long' => $this->ansText($value, (int)($payload['max_len'] ?? 5000)),
 			'date' => $this->ansDate($value, $payload),
-			'suggest_choice' => $this->ansSuggestChoice($value, $approvedOptionIds),
+			'suggest_choice' => $this->ansSuggestChoice($value, $payload, $approvedOptionIds),
 			'suggest_schedule' => $this->ansSuggestSchedule($value, $approvedOptionIds),
 			'consent' => $this->ansConsent($value),
 			default => throw ValidationException::field('answers', 'type_not_answered'),
@@ -439,18 +439,33 @@ class QuestionTypeRegistry
 		return ['date' => $d];
 	}
 
-	private function ansSuggestChoice(array $v, array $approvedIds): array
+	private function ansSuggestChoice(array $v, array $payload, array $approvedIds): array
 	{
 		$ids = $v['option_ids'] ?? null;
 		if (!is_array($ids) || $ids === []) {
 			throw ValidationException::field('answers', 'answer_required');
 		}
+		$clean = [];
 		foreach ($ids as $id) {
-			if (!in_array((string)$id, $approvedIds, true)) {
+			$id = (string)$id;
+			if (!in_array($id, $approvedIds, true)) {
 				throw ValidationException::field('answers', 'option_invalid');
 			}
+			$clean[$id] = true;
 		}
-		return ['option_ids' => array_values(array_unique(array_map('strval', $ids)))];
+		$count = count($clean);
+		$voteMode = (string)(($payload['suggest'] ?? [])['vote_mode'] ?? 'multi');
+		if ($voteMode === 'single' && $count !== 1) {
+			throw ValidationException::field('answers', 'exactly_one_required');
+		}
+		// §10.8 documents multi as one-or-more picks from the approved pool.
+		// The pool membership check above is the upper bound; this explicit
+		// comparison keeps that contract fail-closed even if a future caller
+		// passes a malformed pool containing duplicate ids.
+		if ($voteMode !== 'single' && ($count < 1 || $count > count(array_unique($approvedIds)))) {
+			throw ValidationException::field('answers', 'count_out_of_bounds');
+		}
+		return ['option_ids' => array_keys($clean)];
 	}
 
 	private function ansSuggestSchedule(array $v, array $approvedIds): array

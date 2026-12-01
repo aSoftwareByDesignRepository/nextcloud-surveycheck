@@ -13,25 +13,50 @@
 				Math.random().toString(36).slice(2, 14);
 		}
 
-		// Field-error surfacing on native-invalid submits.
+		// Field-error surfacing on invalid submits. The form carries novalidate
+		// so this progressive layer, not the browser bubble, owns the inline
+		// message; it must therefore prevent the invalid POST explicitly.
 		ballot.addEventListener('submit', function (ev) {
 			ballot.querySelectorAll('.svc-field-error').forEach(function (el) {
 				el.hidden = true;
 				el.textContent = '';
 			});
+			ballot.querySelectorAll('[aria-invalid="true"]').forEach(function (el) {
+				el.removeAttribute('aria-invalid');
+			});
 			var firstBad = null;
 			ballot.querySelectorAll('li.svc-q').forEach(function (q) {
 				var bad = q.querySelector(':invalid');
-				if (bad) {
+				var message = bad ? (bad.validationMessage || 'Required') : '';
+				var badInputs = bad ? [bad] : [];
+				var choiceGroup = q.querySelector('[data-svc-suggest-choice="1"]');
+				if (!bad && choiceGroup) {
+					var inputs = Array.prototype.slice.call(choiceGroup.querySelectorAll('input[type="checkbox"], input[type="radio"]'));
+					var checked = inputs.filter(function (input) { return input.checked; });
+					var required = choiceGroup.getAttribute('data-svc-required') === '1';
+					var mode = choiceGroup.getAttribute('data-svc-vote-mode');
+					if (mode === 'single' && ((required && checked.length === 0) || checked.length > 1)) {
+						message = choiceGroup.getAttribute('data-svc-error-single') || 'Choose exactly one option.';
+						badInputs = inputs;
+					} else if (mode === 'multi' && required && checked.length === 0) {
+						message = choiceGroup.getAttribute('data-svc-error-multi') || 'Choose at least one option.';
+						badInputs = inputs;
+					}
+				}
+				if (message !== '') {
 					var err = q.querySelector('.svc-field-error');
 					if (err) {
 						err.hidden = false;
-						err.textContent = bad.validationMessage || 'Required';
+						err.textContent = message;
 					}
+					badInputs.forEach(function (input) {
+						input.setAttribute('aria-invalid', 'true');
+					});
 					if (!firstBad) { firstBad = q; }
 				}
 			});
 			if (firstBad) {
+				ev.preventDefault();
 				firstBad.scrollIntoView({ block: 'center', behavior: 'smooth' });
 			} else {
 				// UX-4 honest submit: disable + busy state while the POST runs;
@@ -88,7 +113,8 @@
 			});
 			try { sessionStorage.setItem(draftKey, JSON.stringify(data)); } catch (e) { /* noop */ }
 		});
-		ballot.addEventListener('submit', function () {
+		ballot.addEventListener('submit', function (ev) {
+			if (ev.defaultPrevented) { return; }
 			try { sessionStorage.removeItem(draftKey); } catch (e) { /* noop */ }
 		});
 	}
@@ -108,7 +134,9 @@
 		}
 		var form = document.querySelector('form');
 		if (form) {
-			form.addEventListener('submit', function () { post('svc-submitting'); });
+			form.addEventListener('submit', function (ev) {
+				if (!ev.defaultPrevented) { post('svc-submitting'); }
+			});
 		}
 	}
 })();

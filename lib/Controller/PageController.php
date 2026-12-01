@@ -14,6 +14,7 @@ use OCA\SurveyCheck\Service\AclService;
 use OCA\SurveyCheck\Service\ConfigService;
 use OCA\SurveyCheck\Service\RoleService;
 use OCA\SurveyCheck\Service\SurveyService;
+use OCA\SurveyCheck\ConfigTransfer\TransferReceiptStore;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -21,6 +22,7 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IURLGenerator;
+use OCP\IDateTimeZone;
 use OCP\IL10N;
 use OCP\IUserSession;
 use OCP\Util;
@@ -43,6 +45,8 @@ class PageController extends Controller
 		private readonly AclService $acl,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IL10N $l,
+		private readonly IDateTimeZone $dateTimeZone,
+		private readonly TransferReceiptStore $transferReceipts,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -160,12 +164,71 @@ class PageController extends Controller
 				'admin' => $this->roles->isAppAdmin($uid),
 				'apiBase' => '/api',
 			]);
-		return new TemplateResponse('surveycheck', $template, array_merge([
+		$isAdmin = $this->roles->isAppAdmin($uid);
+		$lang = method_exists($this->l, 'getLanguageCode') ? (string)$this->l->getLanguageCode() : 'en';
+		$htmlLang = str_replace('_', '-', $lang);
+		if (strlen($htmlLang) === 2) {
+			$htmlLang = strtolower($htmlLang) . '-' . strtoupper($htmlLang === 'en' ? 'GB' : $htmlLang);
+		}
+		try {
+			$timezone = $this->dateTimeZone->getTimeZone()->getName();
+		} catch (\Throwable) {
+			$timezone = 'UTC';
+		}
+		$homeUrl = $this->urlGenerator->linkToRoute('surveycheck.page.index');
+		$surveysUrl = $this->urlGenerator->linkToRoute('surveycheck.page.surveys');
+		$settingsUrl = $this->urlGenerator->linkToRoute('surveycheck.page.settings');
+		$navItemActive = $template !== 'settings';
+		$view = [
 			'urlGenerator' => $this->urlGenerator,
 			'svc_uid' => $uid,
 			'svc_roles' => $this->roles->rolesFor($uid),
-			'svc_admin' => $this->roles->isAppAdmin($uid),
+			'svc_admin' => $isAdmin,
 			'config' => $this->config->getAll(),
-		], $params));
+			'roleLabel' => $isAdmin ? $this->l->t('App admin') : $this->l->t('Member'),
+			'brandIcon' => 'clipboard-check',
+			'brandTitle' => $this->l->t('SurveyCheck'),
+			'brandSubtitle' => $this->l->t('Privacy-first surveys'),
+			'pageIcon' => $template === 'settings' ? 'settings' : 'clipboard-list',
+			'clientHints' => ['locale' => $lang, 'htmlLang' => $htmlLang, 'timezone' => $timezone],
+			'glossary' => [],
+			'homeUrl' => $homeUrl,
+			'navGroups' => [[
+				'label' => $this->l->t('Work'),
+				'items' => [[
+					'id' => 'surveys',
+					'label' => $this->l->t('Surveys'),
+					'hint' => $this->l->t('Create, answer and analyse'),
+					'href' => $surveysUrl,
+					'icon' => 'clipboard-list',
+					'active' => $navItemActive,
+				]],
+			]],
+			'settingsNav' => $isAdmin ? [[
+				'id' => 'settings',
+				'label' => $this->l->t('Administration'),
+				'hint' => $this->l->t('Access, retention and transfer'),
+				'href' => $settingsUrl,
+				'icon' => 'settings',
+				'active' => $template === 'settings',
+			]] : [],
+			'pageActions' => [],
+			'urls' => ['home' => $homeUrl, 'surveys' => $surveysUrl, 'settings' => $settingsUrl],
+		];
+		if ($template === 'settings') {
+			$view['transferLastReceipt'] = $this->transferReceipts->lastReceipt();
+			$view['transferExportBlurb'] = $this->l->t('Download SurveyCheck settings, themes and configuration data as one encrypted file — then import it on your production instance. Response ballots and license ledger rows are never exported.');
+		}
+		$merged = array_merge($view, $params);
+		// Templates may declare partial URL maps; missing/empty entries must keep
+		// the canonical shell URLs instead of erasing the breadcrumb/navigation.
+		$urls = $view['urls'];
+		foreach ((array)($params['urls'] ?? []) as $key => $value) {
+			if ($value !== null && $value !== '') {
+				$urls[$key] = $value;
+			}
+		}
+		$merged['urls'] = $urls;
+		return new TemplateResponse('surveycheck', $template, $merged);
 	}
 }

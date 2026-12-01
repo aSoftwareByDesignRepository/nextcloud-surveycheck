@@ -134,12 +134,24 @@ $req = $l->t('(required)');
 							<?php echo $required ? 'required' : ''; ?>>
 
 					<?php elseif ($type === 'suggest_choice'): ?>
-						<div class="svc-choices">
+						<?php $suggestCfg = (array)($pl['suggest'] ?? []);
+							$singlePick = (string)($suggestCfg['vote_mode'] ?? 'multi') === 'single'; ?>
+						<p class="svc-q__help"><?php p($singlePick ? $l->t('Choose one option.') : $l->t('Choose one or more options.')); ?></p>
+						<div class="svc-choices"
+							data-svc-suggest-choice="1"
+							data-svc-vote-mode="<?php p($singlePick ? 'single' : 'multi'); ?>"
+							data-svc-required="<?php echo $required ? '1' : '0'; ?>"
+							data-svc-error-single="<?php p($l->t('Choose exactly one option.')); ?>"
+							data-svc-error-multi="<?php p($l->t('Choose at least one option.')); ?>">
 							<?php foreach ((array)($q['approved_options'] ?? []) as $o): ?>
 							<label class="svc-choice">
-								<input type="checkbox" name="answers[<?php p($qid); ?>][option_ids][]"
-									value="<?php p((string)$o['id']); ?>" <?php echo in_array((string)$o['id'], (array)($initial['option_ids'] ?? []), true) ? 'checked' : ''; ?>>
-								<span class="svc-choice__label"><?php p((string)$o['text']); ?></span>
+								<input type="<?php echo $singlePick ? 'radio' : 'checkbox'; ?>" name="answers[<?php p($qid); ?>][option_ids][]"
+									value="<?php p((string)$o['id']); ?>" <?php echo in_array((string)$o['id'], (array)($initial['option_ids'] ?? []), true) ? 'checked' : ''; ?> <?php echo $singlePick && $required ? 'required' : ''; ?>>
+								<span class="svc-choice__label"><?php p((string)$o['text']); ?>
+									<?php if (!empty($o['organizer_set'])): ?>
+										<small class="svc-choice__seed">(<?php p($l->t('Set by the organizer')); ?>)</small>
+									<?php endif; ?>
+								</span>
 							</label>
 							<?php endforeach; ?>
 						</div>
@@ -158,6 +170,9 @@ $req = $l->t('(required)');
 									<tr>
 										<th scope="row" class="svc-likert__row">
 											<?php p((string)($o['date'] ?? $o['text'])); ?>
+											<?php if (!empty($o['organizer_set'])): ?>
+												<small class="svc-choice__seed">(<?php p($l->t('Set by the organizer')); ?>)</small>
+											<?php endif; ?>
 										</th>
 										<?php foreach (['yes', 'ifneeded', 'no'] as $state): ?>
 										<td class="svc-likert__cell">

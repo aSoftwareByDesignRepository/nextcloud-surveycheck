@@ -43,6 +43,8 @@ return [
 			'requirements' => ['id' => '\d+']],
 		['name' => 'survey_api#reopen', 'url' => '/api/surveys/{id}/reopen', 'verb' => 'POST',
 			'requirements' => ['id' => '\d+']],
+		['name' => 'survey_api#archive', 'url' => '/api/surveys/{id}/archive', 'verb' => 'POST',
+			'requirements' => ['id' => '\d+']],
 		['name' => 'survey_api#duplicate', 'url' => '/api/surveys/{id}/duplicate', 'verb' => 'POST',
 			'requirements' => ['id' => '\d+']],
 		['name' => 'survey_api#saveQuestions', 'url' => '/api/surveys/{id}/questions', 'verb' => 'PUT',
@@ -86,6 +88,16 @@ return [
 			'requirements' => ['id' => '\d+']],
 		['name' => 'alert_api#destroy', 'url' => '/api/surveys/{id}/alerts/{ruleId}', 'verb' => 'DELETE',
 			'requirements' => ['id' => '\d+', 'ruleId' => '\d+']],
+
+		// ── Reminders + preview + suggestion ownership ────────────────
+		['name' => 'reminder_api#send', 'url' => '/api/surveys/{id}/reminders', 'verb' => 'POST',
+			'requirements' => ['id' => '\d+']],
+		['name' => 'preview_api#show', 'url' => '/api/surveys/{id}/preview', 'verb' => 'GET',
+			'requirements' => ['id' => '\d+']],
+		['name' => 'option_api#update', 'url' => '/api/surveys/{id}/options/{optionId}', 'verb' => 'PUT',
+			'requirements' => ['id' => '\d+', 'optionId' => '\d+']],
+		['name' => 'option_api#withdraw', 'url' => '/api/surveys/{id}/options/{optionId}/withdraw', 'verb' => 'POST',
+			'requirements' => ['id' => '\d+', 'optionId' => '\d+']],
 
 		['name' => 'my_api#index', 'url' => '/api/my', 'verb' => 'GET'],
 

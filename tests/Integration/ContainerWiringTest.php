@@ -49,6 +49,9 @@ final class ContainerWiringTest extends TestCase
 			'api controller' => [\OCA\SurveyCheck\Controller\SurveyApiController::class],
 			'public controller' => [\OCA\SurveyCheck\Controller\PublicController::class],
 			'moderation controller' => [\OCA\SurveyCheck\Controller\ModerationApiController::class],
+			'reminder controller' => [\OCA\SurveyCheck\Controller\ReminderApiController::class],
+			'preview controller' => [\OCA\SurveyCheck\Controller\PreviewApiController::class],
+			'option controller' => [\OCA\SurveyCheck\Controller\OptionApiController::class],
 		];
 	}
 
