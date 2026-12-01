@@ -88,6 +88,27 @@ class AnswerMapper extends QBMapper
 		$qb->executeStatement();
 	}
 
+	/**
+	 * Raw stored answer values for one question across ALL responses
+	 * (including superseded ones). Used by the suggestion edit/withdraw
+	 * gate: a vote cast even once — even on a since-amended response —
+	 * locks the option text, so the count must be conservative.
+	 * Values are decoded by the caller; no SQL-side JSON guessing.
+	 *
+	 * @return list<string> value_json rows
+	 */
+	public function listValuesForQuestion(int $questionId): array
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('value_json')->from($this->getTableName())
+			->where($qb->expr()->eq('question_id', $qb->createNamedParameter($questionId, IQueryBuilder::PARAM_INT)));
+		$out = [];
+		foreach ($qb->executeQuery()->fetchAll() as $row) {
+			$out[] = (string)$row['value_json'];
+		}
+		return $out;
+	}
+
 	public function deleteForResponse(int $responseId): void
 	{
 		$qb = $this->db->getQueryBuilder();
