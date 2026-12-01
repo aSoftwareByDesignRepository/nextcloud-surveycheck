@@ -97,6 +97,22 @@ class SvcOptionMapper extends QBMapper
 		return (int)$qb->executeQuery()->fetchOne();
 	}
 
+	/**
+	 * CAS-guarded text update for owner edits (US-027): the text changes
+	 * only while the row is still in the expected state, so a racing
+	 * moderation act or withdraw cannot be silently overwritten.
+	 */
+	public function updateTextCas(int $id, string $fromStatus, string $text): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('text', $qb->createNamedParameter($text))
+			->set('updated_at', $qb->createNamedParameter((new \DateTime('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($fromStatus)));
+		return $qb->executeStatement();
+	}
+
 	/** CAS state transition — a racing moderator sees the outcome honestly. */
 	public function transitionStatus(int $id, string $from, string $to): int
 	{

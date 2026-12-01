@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\SurveyCheck\Service;
 
+use OCA\SurveyCheck\Db\AnswerMapper;
 use OCA\SurveyCheck\Db\Question;
 use OCA\SurveyCheck\Db\Survey;
 use OCA\SurveyCheck\Db\SvcOption;
@@ -37,6 +38,7 @@ class OptionService
 		private readonly SvcOptionMapper $options,
 		private readonly SanitizeService $sanitize,
 		private readonly AuditService $audit,
+		private readonly ?AnswerMapper $answers = null,
 	) {
 	}
 
