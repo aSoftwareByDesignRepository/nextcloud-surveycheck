@@ -451,7 +451,9 @@ class QuestionTypeRegistry
 			if (!in_array($id, $approvedIds, true)) {
 				throw ValidationException::field('answers', 'option_invalid');
 			}
-			$clean[$id] = true;
+			if (!in_array($id, $clean, true)) {
+				$clean[] = $id; // list, not map: numeric-string ids must stay strings
+			}
 		}
 		$count = count($clean);
 		$voteMode = (string)(($payload['suggest'] ?? [])['vote_mode'] ?? 'multi');
@@ -465,7 +467,7 @@ class QuestionTypeRegistry
 		if ($voteMode !== 'single' && ($count < 1 || $count > count(array_unique($approvedIds)))) {
 			throw ValidationException::field('answers', 'count_out_of_bounds');
 		}
-		return ['option_ids' => array_keys($clean)];
+		return ['option_ids' => $clean];
 	}
 
 	private function ansSuggestSchedule(array $v, array $approvedIds): array

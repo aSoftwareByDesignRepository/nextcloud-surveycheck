@@ -106,6 +106,8 @@ return [
 			'requirements' => ['participationId' => '\d+']],
 		['name' => 'answer_api#saveDraft', 'url' => '/api/answer/{participationId}/draft', 'verb' => 'PUT',
 			'requirements' => ['participationId' => '\d+']],
+		['name' => 'answer_api#suggest', 'url' => '/api/answer/{participationId}/suggest', 'verb' => 'POST',
+			'requirements' => ['participationId' => '\d+']],
 		['name' => 'answer_api#submit', 'url' => '/api/answer/{participationId}/submit', 'verb' => 'POST',
 			'requirements' => ['participationId' => '\d+']],
 		['name' => 'answer_api#decline', 'url' => '/api/answer/{participationId}/decline', 'verb' => 'POST',

@@ -12,7 +12,7 @@ this point; pre-release iterations are not individually tracked here.
 
 ### Added
 
-- Survey builder with multi-page questionnaires, draft mode, quiz mode and progress bar
+- Survey builder with multi-page questionnaires, draft mode and progress bar
 - Internal assignments to users, groups and Circles with due dates, reminders and participation matrix
 - External e-mail invitations with per-recipient single-use tracked links, unsubscribe/opt-out at send time, and a monthly free-tier response cap
 - Open anonymous links, voting codes (paper-ballot model) and domain-bound website embeds

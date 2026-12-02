@@ -6,6 +6,9 @@ namespace OCA\SurveyCheck\Tests\Unit\Service;
 
 use OCA\SurveyCheck\Db\Answer;
 use OCA\SurveyCheck\Db\AnswerMapper;
+use OCA\SurveyCheck\Db\Invitation;
+use OCA\SurveyCheck\Db\Participation;
+use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\Question;
 use OCA\SurveyCheck\Db\QuestionMapper;
@@ -29,7 +32,7 @@ final class ResultsServiceTest extends TestCase
 		$answers->method('listForQuestion')->willReturn($rows);
 		return new ResultsService($this->createMock(ResponseMapper::class), $answers,
 			$this->createMock(QuestionMapper::class), $this->createMock(ParticipationMapper::class),
-			$this->createMock(SvcOptionMapper::class), $this->createMock(QuestionTypeRegistry::class),
+			$this->createMock(InvitationMapper::class), $this->createMock(SvcOptionMapper::class), $this->createMock(QuestionTypeRegistry::class),
 			$this->createMock(AclService::class), $this->createMock(SurveyMapper::class));
 	}
 
@@ -123,7 +126,8 @@ final class ResultsServiceTest extends TestCase
 		$types->method('isAnswered')->willReturn(true);
 		$types->method('aggregate')->willReturn(['n' => 0]);
 		$svc = new ResultsService($responses, $answers, $questions,
-			$this->createMock(ParticipationMapper::class), $this->createMock(SvcOptionMapper::class),
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$types, $this->createMock(AclService::class), $this->createMock(SurveyMapper::class));
 
 		$survey = new Survey();
@@ -148,7 +152,8 @@ final class ResultsServiceTest extends TestCase
 		$questions->method('listForSurvey')->willReturn([$other]);
 		$svc = new ResultsService($this->createMock(ResponseMapper::class),
 			$this->createMock(AnswerMapper::class), $questions,
-			$this->createMock(ParticipationMapper::class), $this->createMock(SvcOptionMapper::class),
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class),
 			$this->createMock(SurveyMapper::class));
 		$survey = new Survey();
@@ -190,7 +195,8 @@ final class ResultsServiceTest extends TestCase
 		$types->method('aggregate')->willReturnCallback(
 			static fn(string $t, array $vals): array => ['n' => count($vals)]);
 		$svc = new ResultsService($responses, $answers, $questions,
-			$this->createMock(ParticipationMapper::class), $this->createMock(SvcOptionMapper::class),
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$types, $this->createMock(AclService::class), $this->createMock(SurveyMapper::class));
 		$s1 = new Survey();
 		$s1->setId(1);
@@ -278,7 +284,7 @@ final class ResultsServiceTest extends TestCase
 		$options->method('listForQuestion')->willReturn([$option]);
 
 		return new ResultsService($responses, $answers, $questions,
-			$this->createMock(ParticipationMapper::class), $options,
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class), $options,
 			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class),
 			$this->createMock(SurveyMapper::class));
 	}
@@ -289,7 +295,8 @@ final class ResultsServiceTest extends TestCase
 		$surveys->expects($this->once())->method('listRuns')->with(7, 3)->willReturn([]);
 		$svc = new ResultsService($this->createMock(ResponseMapper::class),
 			$this->createMock(AnswerMapper::class), $this->createMock(QuestionMapper::class),
-			$this->createMock(ParticipationMapper::class), $this->createMock(SvcOptionMapper::class),
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class), $surveys);
 		$survey = new Survey();
 		$survey->setId(3);
@@ -303,11 +310,50 @@ final class ResultsServiceTest extends TestCase
 		$surveys->expects($this->once())->method('listRuns')->with(3, 3)->willReturn([]);
 		$svc = new ResultsService($this->createMock(ResponseMapper::class),
 			$this->createMock(AnswerMapper::class), $this->createMock(QuestionMapper::class),
-			$this->createMock(ParticipationMapper::class), $this->createMock(SvcOptionMapper::class),
+			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class), $surveys);
 		$survey = new Survey();
 		$survey->setId(3);
 		self::assertSame(['root' => 3, 'runs' => []], $svc->trendFor($survey));
+	}
+
+	public function testAnonymousParticipationMatrixHidesExternalInvitationRows(): void
+	{
+		$invitePart = new Participation();
+		$invitePart->setId(51);
+		$invitePart->setRefType('invite');
+		$invitePart->setRefId(91);
+		$invitePart->setRespondentUid(null);
+		$invitePart->setStatus('answered');
+		$assignPart = new Participation();
+		$assignPart->setId(52);
+		$assignPart->setRefType('assign');
+		$assignPart->setRespondentUid('alice');
+		$assignPart->setStatus('pending');
+		$participations = $this->createMock(ParticipationMapper::class);
+		$participations->method('listForSurvey')->willReturn([$invitePart, $assignPart]);
+		$invitation = new Invitation();
+		$invitation->setId(91);
+		$invitation->setEmail('external@example.org');
+		$invitation->setStatus('answered');
+		$invitations = $this->createMock(InvitationMapper::class);
+		$invitations->method('listForIds')->willReturn([$invitation]);
+		$svc = new ResultsService($this->createMock(ResponseMapper::class),
+			$this->createMock(AnswerMapper::class), $this->createMock(QuestionMapper::class),
+			$participations, $invitations, $this->createMock(SvcOptionMapper::class),
+			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class),
+			$this->createMock(SurveyMapper::class));
+		$survey = new Survey();
+		$survey->setId(7);
+		$survey->setTier('anonymous');
+
+		$matrix = $svc->participationMatrix($survey);
+
+		self::assertCount(1, $matrix);
+		self::assertSame('assign', $matrix[0]['channel']);
+		self::assertSame('alice', $matrix[0]['uid']);
+		self::assertStringNotContainsString('external@example.org', (string)json_encode($matrix));
 	}
 
 	// ---- mayViewResults: visibility ladder with populated submission probe --
@@ -330,7 +376,8 @@ final class ResultsServiceTest extends TestCase
 		$participations->method('hasAnsweredForUser')->willReturn($hasAnswered);
 		$svc = new ResultsService($this->createMock(ResponseMapper::class),
 			$this->createMock(AnswerMapper::class), $this->createMock(QuestionMapper::class),
-			$participations, $this->createMock(SvcOptionMapper::class),
+			$participations, $this->createMock(InvitationMapper::class),
+			$this->createMock(SvcOptionMapper::class),
 			$this->createMock(QuestionTypeRegistry::class), $acl, $this->createMock(SurveyMapper::class));
 		return [$svc, $participations];
 	}

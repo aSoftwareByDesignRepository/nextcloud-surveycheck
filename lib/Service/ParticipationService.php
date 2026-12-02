@@ -30,12 +30,13 @@ use OCP\IUserManager;
  * tokens, open links → `open` participation rows on first submit.
  *
  * respondent_key derivation is TIER-AWARE:
- *   identified   → 'uid:'+uid | 'em:'+email_norm
+ *   identified   → 'uid:'+uid for internal users; invitation e-mail keys are
+ *                  always opaque ('emh:'+hmac) — never plaintext mailboxes
  *   confidential → 'h:'+hmac(uid|email, survey salt) — linkable to the
  *                  *delivery row*, not to a person without it
- *   anonymous    → 'a:'+random-per-ballot — one row per ballot, structurally
- *                  no join to identity (NN-01); matrix still tracks
- *                  answered-status per delivery row (BQ-8 resolution)
+ *   anonymous    → 'ah:'+hmac for assigned/invited delivery rows; open/code
+ *                  ballots use a random-per-ballot key and never join to
+ *                  identity (NN-01, BQ-8 resolution)
  */
 class ParticipationService
 {
@@ -49,6 +50,8 @@ class ParticipationService
 		private readonly ShareLinkMapper $shareLinks,
 		private readonly IUserManager $userManager,
 		private readonly IGroupManager $groupManager,
+		private readonly CircleService $circles,
+		private readonly RoleService $roles,
 		private readonly TokenService $tokens,
 		private readonly SanitizeService $sanitize,
 		private readonly OptOutService $optOut,
@@ -87,7 +90,7 @@ class ParticipationService
 		foreach ($targets as $t) {
 			$type = (string)(is_array($t) ? ($t['type'] ?? '') : '');
 			$id = (string)(is_array($t) ? ($t['id'] ?? '') : '');
-			if (!in_array($type, ['user', 'group'], true)
+			if (!in_array($type, ['user', 'group', 'circle'], true)
 				|| $id === '' || strlen($id) > 64) {
 				throw ValidationException::field('targets', 'target_invalid');
 			}
@@ -96,12 +99,29 @@ class ParticipationService
 					throw ValidationException::field('targets', 'user_unknown');
 				}
 				$uids[$id] = true;
-			} else {
+			} elseif ($type === 'group') {
 				if (!$this->groupManager->groupExists($id)) {
 					throw ValidationException::field('targets', 'group_unknown');
 				}
+				// §3.2e: authors may target only scopes they belong to. App
+				// admins are the instance manager tier in v1.
+				if (!$this->roles->isAppAdmin($actorUid)
+					&& !$this->groupManager->isInGroup($actorUid, $id)) {
+					throw ValidationException::field('targets', 'target_forbidden');
+				}
 				foreach ($this->groupManager->displayNamesInGroup($id) as $uid => $_) {
 					$uids[(string)$uid] = true;
+				}
+			} else {
+				if (!$this->circles->mayTargetCircle($id, $actorUid, $this->roles->isAppAdmin($actorUid))) {
+					throw ValidationException::field('targets', 'circle_unknown_or_forbidden');
+				}
+				$members = $this->circles->localUserIdsInCircle($id);
+				if ($members === null) {
+					throw ValidationException::field('targets', 'circle_unavailable');
+				}
+				foreach ($members as $uid) {
+					$uids[$uid] = true;
 				}
 			}
 			$distinct[$type . '|' . $id] = [$type, $id];
@@ -190,6 +210,20 @@ class ParticipationService
 				}
 				foreach ($this->groupManager->displayNamesInGroup($gid) as $uid => $_) {
 					$uid = (string)$uid;
+					$covered[$uid] = true;
+					$waves[$uid] = $waves[$uid] ?? $a->getWave();
+				}
+			} elseif ($type === 'circle') {
+				$hasGroup = true;
+				$members = $this->circles->localUserIdsInCircle((string)$a->getTargetId());
+				if ($members === null) {
+					// A dissolved circle or disabled Circles app makes coverage
+					// unknowable. Never use that as permission to delete pending
+					// ballots; circle grants/assignments go inert instead.
+					$coverageUnknown = true;
+					continue;
+				}
+				foreach ($members as $uid) {
 					$covered[$uid] = true;
 					$waves[$uid] = $waves[$uid] ?? $a->getWave();
 				}
@@ -315,6 +349,15 @@ class ParticipationService
 				$suppressed++;
 				continue;
 			}
+			// The spine is also the cross-wave dedupe oracle (edge 48): a
+			// legacy/orphan participation row for the same normalized mailbox
+			// means this respondent was already delivered once. Do not create a
+			// second invitation just because the old svc_invitation row is gone.
+			$respondentKey = $this->respondentKey($survey, 'em', $norm);
+			if ($this->findInvitationParticipation((int)$survey->getId(), null, $respondentKey, $norm) !== null) {
+				$deduped++;
+				continue;
+			}
 			$rawToken = $this->tokens->generate();
 			$inv = new Invitation();
 			$inv->setSurveyId((int)$survey->getId());
@@ -332,6 +375,23 @@ class ParticipationService
 			try {
 				$this->db->beginTransaction();
 				$inv = $this->invitations->insert($inv);
+				// §10.1/§10.5 spine invariant: the invitation transport row and
+				// its participation delivery row commit atomically. The key is
+				// the tier-aware opaque mailbox key; the invitation itself is
+				// linked only through ref_type/ref_id.
+				$p = new Participation();
+				$p->setSurveyId((int)$survey->getId());
+				$p->setRefType('invite');
+				$p->setRefId((int)$inv->getId());
+				$p->setRespondentUid(null);
+				$p->setRespondentKey($respondentKey);
+				$p->setStatus('pending');
+				$p->setWave($wave);
+				$p->setInvitedAt($now);
+				$p->setRemindedCount(0);
+				$p->setSource('web');
+				$p->setCreatedAt($now);
+				$this->participations->insert($p);
 				if ($send || $sendAfter !== null) {
 					$this->outbox->enqueue(
 						OutboxService::KIND_INVITE, $email,
@@ -400,22 +460,62 @@ class ParticipationService
 	 */
 	public function respondentKey(Survey $survey, string $identityType, string $identity): string
 	{
+		// `email` is the long-form alias used by erasure/tests; `em` is the
+		// wire identity. Canonicalize both before hashing so casing or alias
+		// drift cannot split one respondent into two keys. Internal uids stay
+		// byte-exact — Nextcloud account ids are case-sensitive identifiers.
+		if (in_array($identityType, ['em', 'email'], true)) {
+			$identityType = 'em';
+			$identity = $this->sanitize->emailNorm($identity);
+		}
+		$hashInput = 'svc-part-v1|' . $survey->getId() . '|' . $identityType . '|' . $identity;
 		return match ($survey->getTier()) {
-			'identified' => $identityType . ':' . $identity,
+			'identified' => $identityType === 'em'
+				// Even on the identified tier an e-mail address is never a key.
+				// The mailbox remains available on svc_invitation for authorized
+				// delivery/manager views; this key only dedupes the delivery row.
+				? 'emh:' . hash_hmac('sha256', $hashInput, $this->surveySalt($survey))
+				: $identityType . ':' . $identity,
 			'confidential' => 'h:' . hash_hmac(
-				'sha256',
-				'svc-part-v1|' . $survey->getId() . '|' . $identityType . '|' . $identity,
-				$this->surveySalt($survey)),
+				'sha256', $hashInput, $this->surveySalt($survey)),
 			// Anonymous: assigned/invited rows still need a stable dedupe
 			// key (edge 1 — a user in two groups gets ONE row). The key is
 			// an HMAC, never the uid — and it only lives on the
 			// *participation* row (BQ-8: matrix needs it; the ballot joins
 			// nothing). Open-link/code ballots use a random key per ballot.
 			default => 'ah:' . hash_hmac(
-				'sha256',
-				'svc-part-v1|' . $survey->getId() . '|' . $identityType . '|' . $identity,
-				$this->surveySalt($survey)),
+				'sha256', $hashInput, $this->surveySalt($survey)),
 		};
+	}
+
+	/**
+	 * Locate the one invitation participation row by the canonical ref first,
+	 * then by canonical and legacy keys. Legacy plaintext/`i:` shapes are
+	 * probes only; new writes always use respondentKey().
+	 */
+	private function findInvitationParticipation(int $surveyId, ?int $invitationId, string $canonicalKey, string $emailNorm): ?Participation
+	{
+		if ($invitationId !== null) {
+			$byRef = $this->participations->findByRef($surveyId, 'invite', $invitationId);
+			if ($byRef !== null) {
+				return $byRef;
+			}
+		}
+		$byKey = $this->participations->findByKey($surveyId, $canonicalKey);
+		if ($byKey !== null) {
+			return $byKey;
+		}
+		$legacy = ['em:' . $emailNorm, 'email:' . $emailNorm];
+		if ($invitationId !== null) {
+			$legacy[] = 'i:' . $invitationId;
+		}
+		foreach (array_unique($legacy) as $key) {
+			$row = $this->participations->findByKey($surveyId, $key);
+			if ($row !== null) {
+				return $row;
+			}
+		}
+		return null;
 	}
 
 	/**

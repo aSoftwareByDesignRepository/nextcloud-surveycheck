@@ -212,6 +212,25 @@ final class ReminderServiceTest extends TestCase
 		self::assertSame('reminder:i:21:0', $dedupe);
 	}
 
+	public function testManualInvitationUsesSpineCounterAndMarksBothRows(): void
+	{
+		$spine = self::part(31, 1, null);
+		$spine->setRefType('invite');
+		$spine->setRefId(21);
+		$spine->setStatus('pending');
+		[$svc, $outbox, $participations, $invitations] = $this->manualHarness(
+			[], [self::inv(21, 'sent', 0)], ['reminder:i:21:1' => 602]);
+		$participations->method('findByRef')->willReturn($spine);
+		$participations->expects(self::once())->method('recordReminder')->with(31, self::anything());
+		$invitations->expects(self::once())->method('recordReminder')->with(21, self::anything());
+
+		$result = $svc->runManualForSurvey(self::survey(), 'manager1', self::day('2026-12-05'));
+
+		self::assertSame(1, $result['enqueued']);
+		self::assertSame('reminder:i:21:1', $outbox->calls[0][3]);
+		self::assertSame(31, $outbox->calls[0][2]['participation_id'] ?? 0);
+	}
+
 	public function testManualNeverRemindsAnsweredOrDeclinedInvitations(): void
 	{
 		foreach (['answered', 'declined', 'revoked', 'pending'] as $status) {

@@ -152,6 +152,50 @@ final class QuestionTypeRegistryTest extends TestCase
 		self::assertSame(1, $out['v']);
 	}
 
+	public function testSuggestChoiceSingleAcceptsExactlyOneApprovedOption(): void
+	{
+		$payload = ['suggest' => ['vote_mode' => 'single']];
+		self::assertSame(['option_ids' => ['11'], 'v' => 1],
+			$this->registry()->normalizeAnswer('suggest_choice',
+				['option_ids' => ['11']], $payload, ['11', '12']));
+
+		foreach ([
+			'answer_required' => [],
+			'exactly_one_required' => ['11', '12'],
+		] as $code => $ids) {
+			try {
+				$this->registry()->normalizeAnswer('suggest_choice',
+					['option_ids' => $ids], $payload, ['11', '12']);
+				self::fail('expected ' . $code);
+			} catch (ValidationException $e) {
+				self::assertSame($code, $e->getErrorCode());
+			}
+		}
+	}
+
+	public function testSuggestChoiceMultiRequiresAtLeastOneApprovedOption(): void
+	{
+		$payload = ['suggest' => ['vote_mode' => 'multi']];
+		self::assertSame(['option_ids' => ['11', '12'], 'v' => 1],
+			$this->registry()->normalizeAnswer('suggest_choice',
+				['option_ids' => ['11', '12', '11']], $payload, ['11', '12']));
+
+		try {
+			$this->registry()->normalizeAnswer('suggest_choice',
+				['option_ids' => []], $payload, ['11', '12']);
+			self::fail('expected answer_required');
+		} catch (ValidationException $e) {
+			self::assertSame('answer_required', $e->getErrorCode());
+		}
+		try {
+			$this->registry()->normalizeAnswer('suggest_choice',
+				['option_ids' => ['99']], $payload, ['11', '12']);
+			self::fail('expected option_invalid');
+		} catch (ValidationException $e) {
+			self::assertSame('option_invalid', $e->getErrorCode());
+		}
+	}
+
 	// ── aggregation ─────────────────────────────────────────────────
 
 	public function testScheduleWinnerRespectsIfNeededHalfWeight(): void

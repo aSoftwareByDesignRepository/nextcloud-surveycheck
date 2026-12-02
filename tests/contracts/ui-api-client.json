@@ -491,6 +491,131 @@
     }
    ],
    "mobile": null
+  },
+  {
+   "id": "answer.suggest_question_id",
+   "param": "question_id",
+   "server": [
+    {
+     "file": "lib/Controller/AnswerApiController.php",
+     "needles": [
+      "intParam('question_id')",
+      "'required'",
+      "options->suggest"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "question_id: q.id",
+      "svc-suggest-text-",
+      "/suggest"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "answer.suggest_text",
+   "param": "text",
+   "server": [
+    {
+     "file": "lib/Controller/AnswerApiController.php",
+     "needles": [
+      "strParam('text')",
+      "options->suggest"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-suggest-text-",
+      "text = input.value.trim()",
+      "text: text"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.assignments_targets",
+   "param": "targets",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "getParam('targets'",
+      "createAssignments"
+     ]
+    },
+    {
+     "file": "lib/Service/ParticipationService.php",
+     "needles": [
+      "'circle'",
+      "target_forbidden",
+      "mayTargetCircle"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "targets: targets",
+      "Users, groups or teams",
+      "'circles'"
+     ]
+    },
+    {
+     "file": "templates/participation.php",
+     "needles": [
+      "data-svc-assign-form",
+      "users, groups or teams"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "survey.acl_grants",
+   "param": "grants",
+   "server": [
+    {
+     "file": "lib/Controller/SurveyApiController.php",
+     "needles": [
+      "getParam('grants'",
+      "replaceAcl"
+     ]
+    },
+    {
+     "file": "lib/Service/AclService.php",
+     "needles": [
+      "'circle'",
+      "isUserInCircle"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "grants: grants.map",
+      "svc-acl-lvl",
+      "Add user, group or team"
+     ]
+    },
+    {
+     "file": "templates/editor.php",
+     "needles": [
+      "data-svc-acl"
+     ]
+    }
+   ],
+   "mobile": null
   }
  ]
 }

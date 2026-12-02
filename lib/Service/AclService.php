@@ -41,6 +41,7 @@ class AclService
 		private readonly RoleService $roles,
 		private readonly IUserManager $userManager,
 		private readonly IGroupManager $groupManager,
+		private readonly CircleService $circles,
 		private readonly AuditService $audit,
 		private readonly LicenseService $license,
 		private readonly IDBConnection $db,
@@ -60,6 +61,9 @@ class AclService
 			$match = match ($grant->getGranteeType()) {
 				'user' => $grant->getGranteeId() === $uid,
 				'group' => $this->groupManager->isInGroup($uid, $grant->getGranteeId()),
+				// Circle membership is deliberately resolved live (§3.2d):
+				// leaving the circle removes access on the very next read.
+				'circle' => $this->circles->isUserInCircle($uid, $grant->getGranteeId()),
 				default => false,
 			};
 			if ($match && (self::RANK[$grant->getLevel()] ?? 0) > (self::RANK[$best] ?? 0)) {
@@ -86,7 +90,7 @@ class AclService
 			$type = (string)($g['type'] ?? '');
 			$gid = (string)($g['id'] ?? '');
 			$level = (string)($g['level'] ?? '');
-			if (!in_array($type, ['user', 'group'], true)
+			if (!in_array($type, ['user', 'group', 'circle'], true)
 				|| !in_array($level, self::LEVELS, true)) {
 				throw ValidationException::field('acl', 'acl_invalid');
 			}
@@ -97,6 +101,9 @@ class AclService
 			}
 			if ($type === 'group' && !$this->groupManager->groupExists($gid)) {
 				throw ValidationException::field('acl', 'group_unknown');
+			}
+			if ($type === 'circle' && !$this->circles->circleExists($gid)) {
+				throw ValidationException::field('acl', 'circle_unknown');
 			}
 		}
 		$this->enforceSeatCap($surveyId, $grants);

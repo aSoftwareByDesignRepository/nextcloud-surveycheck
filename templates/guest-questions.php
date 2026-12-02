@@ -88,7 +88,7 @@ $req = $l->t('(required)');
 
 					<?php elseif ($type === 'likert'): ?>
 						<div class="svc-likert-wrap">
-							<table class="svc-likert">
+							<table class="svc-table svc-table--responsive svc-likert">
 								<thead><tr>
 									<th scope="col"><span class="svc-sr-only"><?php p($l->t('Statement')); ?></span></th>
 									<?php foreach ((array)$pl['scale'] as $s): ?>
@@ -100,7 +100,7 @@ $req = $l->t('(required)');
 									<tr>
 										<th scope="row" class="svc-likert__row"><?php p((string)$r['text']); ?></th>
 										<?php foreach ((array)$pl['scale'] as $s): ?>
-										<td class="svc-likert__cell">
+										<td class="svc-likert__cell" data-label="<?php p((string)$s['text']); ?>">
 											<label class="svc-likert__pick">
 												<input type="radio"
 													name="answers[<?php p($qid); ?>][rows][<?php p((string)$r['id']); ?>]"
@@ -158,7 +158,7 @@ $req = $l->t('(required)');
 
 					<?php elseif ($type === 'suggest_schedule'): ?>
 						<div class="svc-likert-wrap">
-							<table class="svc-likert">
+							<table class="svc-table svc-table--responsive svc-likert">
 								<thead><tr>
 									<th scope="col"><?php p($l->t('Option')); ?></th>
 									<th scope="col" class="svc-likert__col"><?php p($l->t('Yes')); ?></th>
@@ -175,7 +175,7 @@ $req = $l->t('(required)');
 											<?php endif; ?>
 										</th>
 										<?php foreach (['yes', 'ifneeded', 'no'] as $state): ?>
-										<td class="svc-likert__cell">
+										<td class="svc-likert__cell" data-label="<?php p($state === 'yes' ? $l->t('Yes') : ($state === 'ifneeded' ? $l->t('If needed') : $l->t('No'))); ?>">
 											<label class="svc-likert__pick">
 												<input type="radio"
 													name="answers[<?php p($qid); ?>][votes][<?php p((string)$o['id']); ?>]"

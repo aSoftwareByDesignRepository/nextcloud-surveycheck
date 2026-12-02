@@ -79,6 +79,23 @@ class InvitationMapper extends QBMapper
 	}
 
 	/**
+	 * @param list<int> $ids
+	 * @return list<Invitation>
+	 */
+	public function listForIds(array $ids): array
+	{
+		$ids = array_values(array_unique(array_map('intval', $ids)));
+		if ($ids === []) {
+			return [];
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->in('id', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Invitations due to send: pending AND (send_after NULL or elapsed).
 	 * The scheduler claims them via claimSend() — never mark-before-send.
 	 *

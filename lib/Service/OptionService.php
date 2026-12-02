@@ -80,21 +80,29 @@ class OptionService
 		bool $openSurface,
 		?int $participationId,
 		?\DateTime $dateValue = null,
+		string $respondentClass = 'open',
 	): SvcOption {
 		$maxLen = (int)($suggestCfg['max_len'] ?? 120);
 		$text = $this->sanitize->suggestionText($rawText, $maxLen);
 		if ($text === '') {
 			throw ValidationException::field('suggestion', 'required');
 		}
-		// 'who' gate: internal = signed-in NC users only, invited = also
-		// invitation holders, open = also open-link guests. An open-link
-		// suggest on an 'internal'/'invited' poll must be refused — the
-		// stored config is the contract, the surface is the caller's claim.
+		// 'who' gate: internal = signed-in NC users only, invited = invitation
+		// holders plus internal users, open = every respondent class. The
+		// caller-declared surface is authoritative; an unknown or omitted
+		// non-open class degrades to the most restrictive 'open' class rather
+		// than widening access by accident.
 		$who = (string)($suggestCfg['who'] ?? 'internal');
-		if ($openSurface && $who !== 'open') {
-			throw ValidationException::notFound();
+		$class = $openSurface ? 'open' : $respondentClass;
+		if (!in_array($class, ['internal', 'invited', 'open'], true)) {
+			$class = 'open';
 		}
-		if (!$openSurface && $participationId !== null && $who === 'internal') {
+		$allowed = match ($class) {
+			'internal' => true,
+			'invited' => in_array($who, ['invited', 'open'], true),
+			default => $who === 'open',
+		};
+		if (!$allowed) {
 			throw ValidationException::notFound();
 		}
 		$cap = (int)($suggestCfg['max_per_respondent'] ?? 3);

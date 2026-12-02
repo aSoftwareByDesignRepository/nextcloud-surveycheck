@@ -85,6 +85,20 @@ class SurveyAclMapper extends QBMapper
 	}
 
 	/**
+	 * Grants of one grantee type across surveys. Circle rows are discovery
+	 * candidates only; callers re-check live membership before use.
+	 *
+	 * @return list<SurveyAcl>
+	 */
+	public function listForType(string $granteeType): array
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('grantee_type', $qb->createNamedParameter($granteeType)));
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Every manager-level grant across all surveys — instance-wide seat
 	 * accounting (spec §13.2). Rare administrative/license paths only,
 	 * never request hot paths.

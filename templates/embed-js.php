@@ -24,10 +24,10 @@ declare(strict_types=1);
 		overlay.setAttribute('aria-modal', 'true');
 		overlay.setAttribute('aria-label', frame.getAttribute('title'));
 		overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;' +
-			'align-items:center;justify-content:center;background:rgba(0,0,0,.45);';
+			'align-items:center;justify-content:center;' +
+			'background:color-mix(in srgb, CanvasText 45%, transparent);';
 		var sheet = document.createElement('div');
-		sheet.style.cssText = 'background:var(--color-main-background,#fff);' +
-			'color:var(--color-main-text,#1a1a1a);width:min(44rem,94vw);max-height:90vh;' +
+		sheet.style.cssText = 'background:Canvas;color:CanvasText;width:min(44rem,94vw);max-height:90vh;' +
 			'border-radius:12px;overflow:auto;display:flex;flex-direction:column;';
 		var close = document.createElement('button');
 		close.type = 'button';
@@ -48,8 +48,8 @@ declare(strict_types=1);
 		tab.style.cssText = 'position:fixed;z-index:99998;top:50%;' +
 			(left ? 'left:0;' : 'right:0;') +
 			'writing-mode:vertical-rl;padding:16px 10px;min-height:44px;' +
-			'border:0;cursor:pointer;font:inherit;color:#fff;' +
-			'background:var(--color-primary-element,#0b5fa5);' +
+			'border:0;cursor:pointer;font:inherit;color:ButtonText;' +
+			'background:ButtonFace;' +
 			(left
 				? 'transform:translateY(-50%) rotate(180deg);border-radius:0 8px 8px 0;'
 				: 'transform:translateY(-50%);border-radius:8px 0 0 8px;');
@@ -63,6 +63,22 @@ declare(strict_types=1);
 		});
 		document.addEventListener('keydown', function (ev) {
 			if (ev.key === 'Escape' && overlay.style.display !== 'none') { closeOverlay(); }
+		});
+		overlay.addEventListener('keydown', function (ev) {
+			if (ev.key !== 'Tab') { return; }
+			var focusables = [close];
+			var first = focusables[0];
+			var last = focusables[focusables.length - 1];
+			if (ev.shiftKey && document.activeElement === first) {
+				ev.preventDefault();
+				last.focus();
+			} else if (!ev.shiftKey && document.activeElement === last) {
+				// Let focus enter the iframe once, then return to close on the next cycle.
+				if (ev.target === last) {
+					ev.preventDefault();
+					frame.focus();
+				}
+			}
 		});
 		tab.addEventListener('click', function () {
 			overlay.style.display = 'flex';

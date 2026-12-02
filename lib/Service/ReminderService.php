@@ -113,46 +113,49 @@ class ReminderService
 			}
 		}
 
+		// svc_participation is the one canonical reminder loop. Invitations are
+		// transport/address rows consulted through ref_type/ref_id; scanning both
+		// tables as independent recipient lists would double-nag every invitee.
+		$invitationById = [];
+		foreach ($this->invitations->listForSurvey((int)$survey->getId()) as $inv) {
+			$invitationById[(int)$inv->getId()] = $inv;
+		}
+
 		if ($dueAt !== null) {
 			foreach ($this->participations->listForSurvey((int)$survey->getId(), 'pending') as $p) {
 				// NN-05: pending rows only — answered/declined never nagged.
 				$offset = $this->dueOffset($now, $dueAt, $p->getRemindedCount());
-				if ($offset === null || $p->getRespondentUid() === null) {
-					continue;
-				}
-				$outboxId = $this->outbox->enqueue(
-					OutboxService::KIND_REMINDER, '',
-					[
-						'survey_id' => (int)$survey->getId(),
-						'to_uid' => $p->getRespondentUid(),
-						'participation_id' => (int)$p->getId(),
-						'subject' => 'Reminder: ' . $survey->getTitle(),
-						'offset_days' => $offset,
-					],
-					'reminder:p:' . $p->getId() . ':' . $p->getRemindedCount());
-				if ($outboxId === null) {
-					continue; // dedupe hit or opt-out — counter must not advance
-				}
-				$this->participations->recordReminder((int)$p->getId(), $now);
-				$this->notify?->push($p->getRespondentUid(), 'reminder', (int)$survey->getId(), (string)$survey->getTitle());
-				$this->notify?->activity($p->getRespondentUid(), 'reminder', (int)$survey->getId(), (string)$survey->getTitle());
-				$sent++;
-			}
-		}
-
-		// Invitations: reminder applies to sent-but-unanswered rows.
-		if ($dueAt !== null) {
-			foreach ($this->invitations->listForSurvey((int)$survey->getId()) as $inv) {
-				if (!in_array($inv->getStatus(), ['sent'], true)) {
-					continue;
-				}
-				$offset = $this->dueOffset($now, $dueAt, $inv->getRemindedCount());
 				if ($offset === null) {
 					continue;
 				}
-				$outboxId = $this->enqueueInvitationReminder($survey, $inv, $now, $offset);
-				if ($outboxId !== null) {
+				if ($p->getRespondentUid() !== null) {
+					$outboxId = $this->outbox->enqueue(
+						OutboxService::KIND_REMINDER, '',
+						[
+							'survey_id' => (int)$survey->getId(),
+							'to_uid' => $p->getRespondentUid(),
+							'participation_id' => (int)$p->getId(),
+							'subject' => 'Reminder: ' . $survey->getTitle(),
+							'offset_days' => $offset,
+						],
+						'reminder:p:' . $p->getId() . ':' . $p->getRemindedCount());
+					if ($outboxId === null) {
+						continue; // dedupe hit or opt-out — counter must not advance
+					}
+					$this->participations->recordReminder((int)$p->getId(), $now);
+					$this->notify?->push($p->getRespondentUid(), 'reminder', (int)$survey->getId(), (string)$survey->getTitle());
+					$this->notify?->activity($p->getRespondentUid(), 'reminder', (int)$survey->getId(), (string)$survey->getTitle());
 					$sent++;
+					continue;
+				}
+				if ($p->getRefType() === 'invite' && $p->getRefId() !== null) {
+					$inv = $invitationById[(int)$p->getRefId()] ?? null;
+					if ($inv === null || $inv->getStatus() !== 'sent') {
+						continue;
+					}
+					if ($this->enqueueInvitationReminder($survey, $inv, $now, $offset, $p) !== null) {
+						$sent++;
+					}
 				}
 			}
 		}
@@ -169,15 +172,24 @@ class ReminderService
 	 *
 	 * @return int|null outbox row id when a NEW row was created
 	 */
-	private function enqueueInvitationReminder(Survey $survey, Invitation $inv, \DateTimeInterface $now, ?int $offset): ?int
-	{
+	private function enqueueInvitationReminder(
+		Survey $survey,
+		Invitation $inv,
+		\DateTimeInterface $now,
+		?int $offset,
+		?\OCA\SurveyCheck\Db\Participation $participation = null,
+	): ?int {
 		$original = $this->outbox->payloadForInvitation((int)$inv->getId()) ?? [];
+		$count = $participation?->getRemindedCount() ?? $inv->getRemindedCount();
 		$payload = [
 			'survey_id' => (int)$survey->getId(),
 			'invitation_id' => (int)$inv->getId(),
 			'subject' => 'Reminder: ' . $survey->getTitle(),
 			'link' => (string)($original['link'] ?? ''),
 		];
+		if ($participation !== null) {
+			$payload['participation_id'] = (int)$participation->getId();
+		}
 		if ($offset !== null) {
 			$payload['offset_days'] = $offset;
 		} elseif (isset($original['offset_days'])) {
@@ -187,9 +199,12 @@ class ReminderService
 		$outboxId = $this->outbox->enqueue(
 			OutboxService::KIND_REMINDER, $inv->getEmail(),
 			$payload,
-			'reminder:i:' . $inv->getId() . ':' . $inv->getRemindedCount());
+			'reminder:i:' . $inv->getId() . ':' . $count);
 		if ($outboxId === null) {
 			return null; // dedupe hit or opt-out — counter must not advance
+		}
+		if ($participation !== null) {
+			$this->participations->recordReminder((int)$participation->getId(), $now);
 		}
 		$this->invitations->recordReminder((int)$inv->getId(), $now);
 		return $outboxId;
@@ -264,13 +279,21 @@ class ReminderService
 			if (!in_array($inv->getStatus(), ['sent'], true)) {
 				continue; // answered/declined/revoked never nagged (NN-05)
 			}
+			// The participation spine is the recipient state machine when it
+			// exists; svc_invitation is only the transport row. Legacy rows without
+			// a spine still use the invitation counters directly.
+			$spine = $this->participations->findByRef((int)$survey->getId(), 'invite', (int)$inv->getId());
+			if ($spine !== null && $spine->getStatus() !== 'pending') {
+				continue;
+			}
 			$recipients++;
-			if ($inv->getRemindedCount() >= $max
-				|| $this->remindedToday($inv->getLastRemindedAt(), $now)) {
+			$count = $spine?->getRemindedCount() ?? $inv->getRemindedCount();
+			$last = $spine?->getLastRemindedAt() ?? $inv->getLastRemindedAt();
+			if ($count >= $max || $this->remindedToday($last, $now)) {
 				$skipped++;
 				continue;
 			}
-			if ($this->enqueueInvitationReminder($survey, $inv, $now, null) !== null) {
+			if ($this->enqueueInvitationReminder($survey, $inv, $now, null, $spine) !== null) {
 				$enqueued++;
 			} else {
 				$skipped++;

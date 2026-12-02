@@ -13,7 +13,7 @@ $mutants = [
 	'closed survey accepted' => ['$this->assertAccepting($survey, $now);', ''],
 	'amendment increments turnout' => ['!$amended && $this->surveys->recordResponse', '$this->surveys->recordResponse'],
 	'missing prior ballot accepted' => ['$amended && $priorLive === null', 'false'],
-	'supersede conflict ignored' => ['$this->responses->markSuperseded((int)$priorLive->getId(), (int)$response->getId(), $now) !== 1', '$this->responses->markSuperseded((int)$priorLive->getId(), (int)$response->getId(), $now) === -1'],
+	'supersede conflict ignored' => ['$this->responses->markSuperseded((int)$priorLive->getId(), (int)$response->getId(), $deliveryStamp) !== 1', '$this->responses->markSuperseded((int)$priorLive->getId(), (int)$response->getId(), $deliveryStamp) === -1'],
 	'changed privacy tier accepted' => ['$survey->getTier() !== $resolvedTier', 'false'],
 	'stale survey settings accepted' => ['$this->applyUpdate($fresh, $fields, $actorUid)', '$this->applyUpdate($survey, $fields, $actorUid)', '/lib/Service/SurveyService.php'],
 	'form boolean coercion removed' => ['$fields[$key] = $value;', '$fields[$key] = $fields[$key];', '/lib/Service/SurveyService.php'],

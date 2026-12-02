@@ -167,6 +167,14 @@ class SubmissionService
 					|| $inv->getTokenHash() !== $ctx->invitation->getTokenHash()) {
 					throw ValidationException::notFound();
 				}
+				if ($ctx->respondentKey === null || $ctx->respondentKey === '') {
+					throw ValidationException::notFound();
+				}
+				// The invitation credential and the participation spine row are
+				// one logical ballot. Ensure/locate the row inside the same TX;
+				// legacy invitations without a spine row are backfilled here
+				// instead of receiving a parallel duplicate delivery row.
+				$spine = $this->invitationParticipationForSubmit($survey, $inv, $ctx->respondentKey, $ctx->source);
 				if ($inv->getStatus() === 'answered') {
 					if ($survey->getAllowChange() !== 1 || $survey->getStatus() !== 'open') {
 						throw new DomainException('already_answered', 'This ballot was already submitted.', 409);
@@ -182,9 +190,23 @@ class SubmissionService
 					if ($this->invitations->reopenForAmend((int)$inv->getId()) !== 1) {
 						throw new DomainException('state_conflict', 'The ballot state changed — reload and retry.', 409);
 					}
+					// A pre-spine legacy invitation can lack the row entirely
+					// (helper inserted it pending above). When it exists as
+					// answered, reopen it with the same CAS discipline as the
+					// invitation credential before the new ballot is written.
+					if ($spine->getStatus() === 'answered'
+						&& $this->participations->reopenForAmend((int)$spine->getId()) !== 1) {
+						throw new DomainException('state_conflict', 'The ballot state changed — reload and retry.', 409);
+					}
 					$amended = true;
 				}
 				if ($this->invitations->claimAnswered((int)$inv->getId(), $deliveryStamp) !== 1) {
+					throw new DomainException('already_answered', 'This ballot was already submitted.', 409);
+				}
+				// Both CAS transitions live in this transaction: if the spine
+				// claim loses or discovers an inconsistent answered row, the
+				// invitation CAS rolls back with it — no half-claimed ballot.
+				if ($this->participations->claimAnswered((int)$spine->getId(), $deliveryStamp) !== 1) {
 					throw new DomainException('already_answered', 'This ballot was already submitted.', 409);
 				}
 			} elseif ($ctx->voteCode !== null) {
@@ -456,6 +478,89 @@ class SubmissionService
 				: $this->responses->findLiveByHandle((int)$survey->getId(), $presentedHmac);
 		}
 		return $this->responses->findLiveByIdentity((int)$survey->getId(), (string)$ctx->respondentKey);
+	}
+
+	/**
+	 * Locate or create the invitation's one spine row inside the submit TX.
+	 * Canonical order: ref link, canonical respondent key, then pre-spine
+	 * legacy key shapes. Unknown key mismatches fail closed instead of letting
+	 * a caller rewrite identity linkage; known legacy keys are normalized once.
+	 */
+	private function invitationParticipationForSubmit(
+		Survey $survey,
+		Invitation $inv,
+		string $canonicalKey,
+		string $source,
+	): Participation {
+		$surveyId = (int)$survey->getId();
+		$invitationId = (int)$inv->getId();
+		$p = $this->participations->findByRef($surveyId, 'invite', $invitationId);
+		$legacyKeys = array_unique([
+			'em:' . $inv->getEmailNorm(),
+			'email:' . $inv->getEmailNorm(),
+			'i:' . $invitationId,
+		]);
+		if ($p === null) {
+			$p = $this->participations->findByKey($surveyId, $canonicalKey);
+		}
+		if ($p === null) {
+			foreach ($legacyKeys as $key) {
+				$p = $this->participations->findByKey($surveyId, $key);
+				if ($p !== null) {
+					break;
+				}
+			}
+		}
+
+		if ($p !== null) {
+			$dirty = false;
+			if ($p->getRespondentKey() !== $canonicalKey) {
+				if (!in_array((string)$p->getRespondentKey(), $legacyKeys, true)) {
+					throw ValidationException::notFound();
+				}
+				$p->setRespondentKey($canonicalKey);
+				$dirty = true;
+			}
+			if ($p->getRefType() !== 'invite' || $p->getRefId() !== $invitationId) {
+				$p->setRefType('invite');
+				$p->setRefId($invitationId);
+				$dirty = true;
+			}
+			if ($dirty) {
+				$this->participations->update($p);
+			}
+			return $p;
+		}
+
+		// Pre-spine invitation fallback. The invitation CAS remains the
+		// single-use authority; this insert only materializes its missing spine.
+		$now = new \DateTime('now', new \DateTimeZone('UTC'));
+		$p = new Participation();
+		$p->setSurveyId($surveyId);
+		$p->setRefType('invite');
+		$p->setRefId($invitationId);
+		$p->setRespondentUid(null);
+		$p->setRespondentKey($canonicalKey);
+		$p->setStatus('pending');
+		$p->setWave($inv->getWave() ?: 'full');
+		$p->setInvitedAt($inv->getCreatedAt() ?? $now);
+		$p->setRemindedCount($inv->getRemindedCount());
+		$p->setLastRemindedAt($inv->getLastRemindedAt());
+		$p->setSource($source);
+		$p->setCreatedAt($inv->getCreatedAt() ?? $now);
+		try {
+			return $this->participations->insert($p);
+		} catch (\Throwable $e) {
+			if (!UniqueConflict::isUniqueConstraintViolation($e)) {
+				throw $e;
+			}
+			$winner = $this->participations->findByRef($surveyId, 'invite', $invitationId)
+				?? $this->participations->findByKey($surveyId, $canonicalKey);
+			if ($winner === null) {
+				throw $e;
+			}
+			return $winner;
+		}
 	}
 
 	private function liveResponseForInvitation(Survey $survey, SubmissionContext $ctx, ?string $presentedHmac = null): ?Response

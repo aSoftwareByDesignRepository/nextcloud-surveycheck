@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\SurveyCheck\Service;
 
 use OCA\SurveyCheck\Db\AnswerMapper;
+use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\QuestionMapper;
 use OCA\SurveyCheck\Db\ResponseMapper;
@@ -34,6 +35,7 @@ class ResultsService
 		private readonly AnswerMapper $answers,
 		private readonly QuestionMapper $questions,
 		private readonly ParticipationMapper $participations,
+		private readonly InvitationMapper $invitations,
 		private readonly SvcOptionMapper $options,
 		private readonly QuestionTypeRegistry $types,
 		private readonly AclService $acl,
@@ -432,18 +434,52 @@ class ResultsService
 	 */
 	public function participationMatrix(Survey $survey): array
 	{
+		$participations = $this->participations->listForSurvey((int)$survey->getId());
+		$invitationIds = [];
+		foreach ($participations as $p) {
+			if ($p->getRefType() === 'invite' && $p->getRefId() !== null) {
+				$invitationIds[] = (int)$p->getRefId();
+			}
+		}
+		$invitationById = [];
+		foreach ($this->invitations->listForIds($invitationIds) as $inv) {
+			$invitationById[(int)$inv->getId()] = $inv;
+		}
+
 		$rows = [];
-		foreach ($this->participations->listForSurvey((int)$survey->getId()) as $p) {
-			$rows[] = [
+		foreach ($participations as $p) {
+			if ($survey->getTier() === 'anonymous' && $p->getRefType() === 'invite') {
+				// External invited respondents are transport-tracked so mail can be
+				// delivered, but a per-row answer state would re-identify the ballot
+				// against the owner-supplied mailing list. Anonymous matrices expose
+				// aggregate turnout plus internal/open/code rows only (NN-01/BQ-8).
+				continue;
+			}
+			$row = [
 				'id' => (int)$p->getId(),
 				'channel' => $p->getRefType(),
-				'uid' => $p->getRespondentUid(), // null on open/code rows (NN-06)
+				'uid' => $p->getRespondentUid(), // null on invite/open/code rows (NN-06)
 				'status' => $p->getStatus(),
 				'wave' => $p->getWave(),
 				'invited_at' => $p->getInvitedAt()?->format('c'),
 				'answered_at' => $p->getAnsweredAt()?->format('c'),
 				'reminded_count' => $p->getRemindedCount(),
+				'email' => null,
+				'invitation_id' => null,
+				'delivery_status' => null,
 			];
+			if ($p->getRefType() === 'invite' && $p->getRefId() !== null) {
+				$inv = $invitationById[(int)$p->getRefId()] ?? null;
+				$row['invitation_id'] = (int)$p->getRefId();
+				$row['delivery_status'] = $inv?->getStatus();
+				// Tier honesty: identified/confidential managers may see the
+				// delivery mailbox because invitation delivery is tier-bound;
+				// anonymous carries channel/status only and never an address.
+				if ($inv !== null && $survey->getTier() !== 'anonymous') {
+					$row['email'] = $inv->getEmail();
+				}
+			}
+			$rows[] = $row;
 		}
 		return $rows;
 	}

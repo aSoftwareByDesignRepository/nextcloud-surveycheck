@@ -9,6 +9,7 @@ use OCA\SurveyCheck\Db\SurveyAcl;
 use OCA\SurveyCheck\Db\SurveyAclMapper;
 use OCA\SurveyCheck\Exception\ValidationException;
 use OCA\SurveyCheck\Service\AclService;
+use OCA\SurveyCheck\Service\CircleService;
 use OCA\SurveyCheck\Service\AuditService;
 use OCA\SurveyCheck\Service\LicenseService;
 use OCA\SurveyCheck\Service\RoleService;
@@ -55,8 +56,9 @@ final class AclAndTokenTest extends TestCase
 		IUserManager $um,
 		IGroupManager $gm,
 		?LicenseService $license = null,
+		?CircleService $circles = null,
 	): AclService {
-		return new AclService($mapper, $roles, $um, $gm, $this->createMock(AuditService::class),
+		return new AclService($mapper, $roles, $um, $gm, $circles ?? $this->createMock(CircleService::class), $this->createMock(AuditService::class),
 			$license ?? $this->createMock(LicenseService::class), $this->createMock(IDBConnection::class));
 	}
 
@@ -97,6 +99,20 @@ final class AclAndTokenTest extends TestCase
 		self::assertFalse($svc->atLeast($this->survey(), 'dave', 'owner'));
 	}
 
+	public function testCircleGrantResolvesLiveMembership(): void
+	{
+		$mapper = $this->createMock(SurveyAclMapper::class);
+		$mapper->method('listForSurvey')->willReturn([$this->grant('circle', 'circle-1', 'viewer')]);
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('isUserInCircle')->willReturnCallback(
+			static fn (string $uid, string $circleId): bool => $uid === 'carol' && $circleId === 'circle-1');
+		$svc = $this->aclService($mapper, $this->createMock(RoleService::class),
+			$this->createMock(IUserManager::class), $this->createMock(IGroupManager::class), null, $circles);
+
+		self::assertSame('viewer', $svc->levelFor($this->survey(), 'carol'));
+		self::assertSame('none', $svc->levelFor($this->survey(), 'mallory'));
+	}
+
 	public function testUnknownGranteeTypeIsIgnored(): void
 	{
 		$svc = $this->acl([$this->grant('role', 'admin', 'owner')]);
@@ -123,6 +139,18 @@ final class AclAndTokenTest extends TestCase
 			$this->createMock(IUserManager::class), $this->createMock(IGroupManager::class));
 		$this->expectException(ValidationException::class);
 		$svc->replaceAcl(1, [['type' => 'user', 'id' => 'bob', 'level' => 'owner']], 'alice');
+	}
+
+	public function testReplaceAclRejectsUnknownCircle(): void
+	{
+		$mapper = $this->createMock(SurveyAclMapper::class);
+		$mapper->expects($this->never())->method('deleteForSurvey');
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('circleExists')->willReturn(false);
+		$svc = $this->aclService($mapper, $this->createMock(RoleService::class),
+			$this->createMock(IUserManager::class), $this->createMock(IGroupManager::class), null, $circles);
+		$this->expectException(ValidationException::class);
+		$svc->replaceAcl(1, [['type' => 'circle', 'id' => 'missing', 'level' => 'viewer']], 'alice');
 	}
 
 	// ── seat enforcement (spec §13.2) ───────────────────────────────

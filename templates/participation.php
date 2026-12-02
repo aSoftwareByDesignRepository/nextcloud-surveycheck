@@ -13,7 +13,7 @@ include __DIR__ . '/common/page-start.php';
 
 			<section class="svc-panel" aria-labelledby="svc-part-assign-title">
 				<h2 id="svc-part-assign-title"><?php p($l->t('Internal assignments')); ?></h2>
-				<p class="svc-muted"><?php p($l->t('Assign this survey to users or groups on this instance. They see it in their SurveyCheck home and get reminders.')); ?></p>
+				<p class="svc-muted"><?php p($l->t('Assign this survey to users, groups or teams on this instance. They see it in their SurveyCheck home and get reminders.')); ?></p>
 				<div data-svc-assign-form></div>
 			</section>
 
@@ -70,7 +70,13 @@ include __DIR__ . '/common/page-start.php';
 					<input id="svc-codes-count" class="svc-input svc-input--num" type="number" min="1" max="10000" value="10" data-svc-codes-count>
 					<button type="button" class="svc-btn" data-svc-codes-mint><?php p($l->t('Mint codes')); ?></button>
 				</div>
-				<div data-svc-codes-out hidden>
+				<div class="svc-code-output" data-svc-codes-out hidden>
+					<div class="svc-field">
+						<label for="svc-code-entry-url"><?php p($l->t('Code-entry link')); ?></label>
+						<input id="svc-code-entry-url" class="svc-input svc-mono" type="url" data-svc-code-entry-url
+							placeholder="https://cloud.example.org/apps/surveycheck/c/…">
+						<p class="svc-hint"><?php p($l->t('Voters open this address first, then enter one printed code. It is derived automatically when the share link was created in this browser session; otherwise paste it once here.')); ?></p>
+					</div>
 					<textarea class="svc-input" rows="6" readonly data-svc-codes-list
 						aria-label="<?php p($l->t('Minted voting codes')); ?>"></textarea>
 					<div class="svc-form-row">

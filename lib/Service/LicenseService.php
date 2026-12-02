@@ -73,6 +73,7 @@ class LicenseService
 		private readonly SurveyAclMapper $aclMapper,
 		private readonly IUserManager $userManager,
 		private readonly IGroupManager $groupManager,
+		private readonly CircleService $circles,
 	) {
 	}
 
@@ -245,6 +246,13 @@ class LicenseService
 					foreach ($group->getUsers() as $user) {
 						$holders[$user->getUID()] = true;
 					}
+				}
+			} elseif ($g['type'] === 'circle') {
+				// Live circle expansion (§3.2d/§13.2): a seat appears when the
+				// user joins and disappears when they leave; unresolved circles
+				// fail inert rather than inventing seats.
+				foreach ($this->circles->localUserIdsInCircle($g['id']) ?? [] as $uid) {
+					$holders[$uid] = true;
 				}
 			}
 		}

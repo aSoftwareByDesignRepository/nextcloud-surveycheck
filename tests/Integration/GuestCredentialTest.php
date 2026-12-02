@@ -11,7 +11,9 @@ use OCA\SurveyCheck\Db\ShareLink;
 use OCA\SurveyCheck\Db\ShareLinkMapper;
 use OCA\SurveyCheck\Db\Survey;
 use OCA\SurveyCheck\Db\SurveyMapper;
+use OCA\SurveyCheck\Db\SvcOption;
 use OCA\SurveyCheck\Service\ConfigService;
+use OCA\SurveyCheck\Service\OptionService;
 use OCA\SurveyCheck\Service\OptOutService;
 use OCA\SurveyCheck\Service\SubmissionService;
 use OCA\SurveyCheck\Service\TokenService;
@@ -142,7 +144,7 @@ final class GuestCredentialTest extends TestCase
 	public function testEmailSelectionsRenderAsNativeCheckedControlsWithoutJavaScript(): void
 	{
 		if (!function_exists('p')) {
-			require_once \OC::$SERVERROOT . '/lib/private/Template/functions.php';
+			require_once dirname(__DIR__) . '/Support/template-functions.php';
 		}
 		$l = $this->dependency(\OCP\IL10N::class);
 		$l->method('t')->willReturnCallback(static fn(string $text): string => $text);
@@ -165,6 +167,87 @@ final class GuestCredentialTest extends TestCase
 			self::assertSame('7', $nodes->item(0)->getAttribute('value'));
 			self::assertStringContainsString('A &lt;test&gt;', $html);
 		}
+	}
+
+	public function testInvitationBallotUsesCredentialScopedBallotOrder(): void
+	{
+		$this->dependency(ConfigService::class)->method('getBool')->willReturn(true);
+		$q = new \OCA\SurveyCheck\Db\Question();
+		$q->setId(11);
+		$q->setSurveyId(7);
+		$q->setType('suggest_choice');
+		$q->setTitle('Ideas');
+		$q->setRequired(1);
+		$q->setPayloadJson('{"suggest":{"vote_mode":"single","pin_seed":true}}');
+		$this->dependency(\OCA\SurveyCheck\Db\QuestionMapper::class)->method('listForSurvey')->willReturn([$q]);
+
+		$seed = new SvcOption();
+		$seed->setId(7);
+		$seed->setQuestionId(11);
+		$seed->setSource('seed');
+		$seed->setText('Organizer seed');
+		$seed->setStatus('approved');
+		$seed->setPinned(0);
+		$seed->setOrd(0);
+		$suggested = new SvcOption();
+		$suggested->setId(8);
+		$suggested->setQuestionId(11);
+		$suggested->setSource('suggested');
+		$suggested->setText('Respondent idea');
+		$suggested->setStatus('approved');
+		$suggested->setPinned(0);
+		$suggested->setOrd(0);
+		$this->dependency(OptionService::class)->expects(self::once())->method('ballotOrder')
+			->with($q, 'invite|credential', true)
+			->willReturn([$seed, $suggested]);
+		$this->dependency(\OCA\SurveyCheck\Service\FormTokenService::class)->method('mint')->willReturn('form-token');
+
+		$response = $this->controller->showInvitation('token');
+		$options = $response->getParams()['questions'][0]['approved_options'];
+		self::assertSame([7, 8], array_column($options, 'id'));
+		self::assertTrue($options[0]['organizer_set']);
+		self::assertTrue($options[0]['pinned']); // effective pin, including legacy pinned=0 seed rows
+		self::assertFalse($options[1]['organizer_set']);
+		self::assertFalse($options[1]['pinned']);
+	}
+
+	public function testSuggestChoiceSingleRendersRadioAndDeclaresOrganizerSeedsWithoutJavaScript(): void
+	{
+		if (!function_exists('p')) {
+			require_once dirname(__DIR__) . '/Support/template-functions.php';
+		}
+		$l = $this->dependency(\OCP\IL10N::class);
+		$l->method('t')->willReturnCallback(static fn(string $text): string => $text);
+		$_ = ['questions' => [[
+			'id' => 11,
+			'type' => 'suggest_choice',
+			'title' => 'Ideas',
+			'required' => true,
+			'payload' => ['suggest' => ['vote_mode' => 'single']],
+			'approved_options' => [
+				['id' => '7', 'text' => 'https://example.invalid/<b>seed</b>', 'organizer_set' => true],
+				['id' => '8', 'text' => 'Respondent idea', 'organizer_set' => false],
+			],
+		]], 'initial_answers' => []];
+		ob_start();
+		try {
+			include dirname(__DIR__, 2) . '/templates/guest-questions.php';
+			$html = (string)ob_get_contents();
+		} finally {
+			ob_end_clean();
+		}
+
+		$dom = new \DOMDocument();
+		$dom->loadHTML($html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+		$xpath = new \DOMXPath($dom);
+		$radios = $xpath->query('//input[@type="radio"]');
+		self::assertSame(2, $radios->length);
+		self::assertSame(0, $xpath->query('//input[@type="checkbox"]')->length);
+		self::assertSame('answers[11][option_ids][]', $radios->item(0)->getAttribute('name'));
+		self::assertTrue($radios->item(0)->hasAttribute('required'));
+		self::assertStringContainsString('Set by the organizer', $html);
+		self::assertStringContainsString('https://example.invalid/&lt;b&gt;seed&lt;/b&gt;', $html);
+		self::assertStringNotContainsString('<a ', $html);
 	}
 
 	private function dependency(string $class): \PHPUnit\Framework\MockObject\MockObject

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\SurveyCheck\Service;
 
+use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\Outcome;
 use OCA\SurveyCheck\Db\OutcomeMapper;
 use OCA\SurveyCheck\Db\ParticipationMapper;
@@ -26,6 +27,7 @@ class OutcomeService
 	public function __construct(
 		private readonly OutcomeMapper $outcomes,
 		private readonly ParticipationMapper $participations,
+		private readonly InvitationMapper $invitations,
 		private readonly OutboxService $outbox,
 		private readonly SanitizeService $sanitize,
 		private readonly AuditService $audit,
@@ -51,21 +53,67 @@ class OutcomeService
 		$row = $this->outcomes->insert($row);
 
 		// Tier-bound delivery: reachable participants get the note mailed.
+		// Identified/confidential invitation respondents are reachable through
+		// the invitation transport row even though the spine deliberately keeps
+		// respondent_uid null. Anonymous remains unreachable by construction.
 		if ($survey->getTier() !== 'anonymous') {
-			foreach ($this->participations->listForSurvey((int)$survey->getId(), 'answered') as $p) {
-				if ($p->getRespondentUid() === null) {
+			$answered = $this->participations->listForSurvey((int)$survey->getId(), 'answered');
+			$invitationIds = [];
+			foreach ($answered as $p) {
+				if ($p->getRefType() === 'invite' && $p->getRefId() !== null) {
+					$invitationIds[] = (int)$p->getRefId();
+				}
+			}
+			$invitationById = [];
+			foreach ($this->invitations->listForIds($invitationIds) as $inv) {
+				$invitationById[(int)$inv->getId()] = $inv;
+			}
+
+			// Recipient-level dedupe: two assignment rows for one uid, or a
+			// duplicated pre-spine invitation participation, produce one mail.
+			$recipients = [];
+			foreach ($answered as $p) {
+				if ($p->getRespondentUid() !== null) {
+					$key = 'u:' . $p->getRespondentUid();
+					$recipients[$key] ??= [
+						'to' => '',
+						'payload' => [
+							'survey_id' => (int)$survey->getId(),
+							'to_uid' => $p->getRespondentUid(),
+							'participation_id' => (int)$p->getId(),
+							'subject' => 'Outcome published: ' . $survey->getTitle(),
+							'body' => $body,
+						],
+						'dedupe' => 'outcome:' . $row->getId() . ':' . $key,
+					];
 					continue;
 				}
-				$this->outbox->enqueue(
-					OutboxService::KIND_OUTCOME,
-					'', // resolved from to_uid at send
-					[
+				if ($p->getRefType() !== 'invite' || $p->getRefId() === null) {
+					continue;
+				}
+				$inv = $invitationById[(int)$p->getRefId()] ?? null;
+				if ($inv === null || $inv->getEmail() === '') {
+					continue; // retention-erased or malformed transport row
+				}
+				$key = 'i:' . (int)$inv->getId();
+				$recipients[$key] ??= [
+					'to' => $inv->getEmail(),
+					'payload' => [
 						'survey_id' => (int)$survey->getId(),
-						'to_uid' => $p->getRespondentUid(),
+						'invitation_id' => (int)$inv->getId(),
+						'participation_id' => (int)$p->getId(),
 						'subject' => 'Outcome published: ' . $survey->getTitle(),
 						'body' => $body,
 					],
-					'outcome:' . $row->getId() . ':' . $p->getId());
+					'dedupe' => 'outcome:' . $row->getId() . ':' . $key,
+				];
+			}
+			foreach ($recipients as $recipient) {
+				$this->outbox->enqueue(
+					OutboxService::KIND_OUTCOME,
+					$recipient['to'],
+					$recipient['payload'],
+					$recipient['dedupe']);
 			}
 		}
 		$this->audit->record('outcome.publish', $actorUid, (int)$survey->getId(), []);

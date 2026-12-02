@@ -743,29 +743,57 @@
 #app-content.svc-app .svc-theme-color__label { font-size: var(--svc-fs-sm, 0.875rem); }
 
 /* ---------- voting-code print sheet ----------
- * Only the minted codes print — everything else is chrome. */
+ * Screen readers and screens never see the generated slips; print uses
+ * visibility so the browser does not depend on nested display overrides. */
+#app-content.svc-app .svc-print-only {
+	display: none;
+}
 @media print {
-	body.svc-print-codes #header,
-	body.svc-print-codes #app-navigation,
-	body.svc-print-codes .svc-page-header,
-	body.svc-print-codes .svc-panel,
-	body.svc-print-codes .svc-stat-strip,
-	body.svc-print-codes .svc-page-actions,
-	body.svc-print-codes .svc-nav-footer {
-		display: none !important;
+	body.svc-print-codes #app-content * {
+		visibility: hidden !important;
 	}
-	body.svc-print-codes .svc-panel:has([data-svc-codes-out]) {
+	body.svc-print-codes #app-content [data-svc-code-slips],
+	body.svc-print-codes #app-content [data-svc-code-slips] * {
+		visibility: visible !important;
+	}
+	body.svc-print-codes #app-content [data-svc-code-slips] {
 		display: block !important;
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-start: 0;
+		inline-size: 100%;
+		background: Canvas;
+		color: CanvasText;
 	}
-	body.svc-print-codes [data-svc-codes-out] .svc-form-row {
-		display: none !important;
+	body.svc-print-codes .svc-code-slip {
+		box-sizing: border-box;
+		min-height: 24vh;
+		margin: 0 0 12mm;
+		padding: 8mm;
+		border: 1px solid CanvasText;
+		break-inside: avoid;
 	}
-	body.svc-print-codes [data-svc-codes-list] {
-		display: block !important;
-		width: 100%;
-		min-height: 90vh;
+	body.svc-print-codes .svc-code-slip h2 {
+		margin: 0 0 5mm;
+		font-size: 16pt;
+	}
+	body.svc-print-codes .svc-code-slip__step {
+		margin: 3mm 0 1mm;
+		font-size: 10pt;
+	}
+	body.svc-print-codes .svc-code-slip__url {
+		overflow-wrap: anywhere;
+		font-size: 11pt;
+		font-weight: 700;
+	}
+	body.svc-print-codes .svc-code-slip__code {
+		margin: 3mm 0;
 		font-family: var(--font-face-monospace, monospace);
-		font-size: 14pt;
-		border: none;
+		font-size: 22pt;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+	}
+	body.svc-print-codes .svc-code-slip__small {
+		font-size: 9pt;
 	}
 }

@@ -17,8 +17,11 @@ use OCA\SurveyCheck\Db\ResponseMapper;
 use OCA\SurveyCheck\Db\SurveyMapper;
 use OCA\SurveyCheck\Exception\DomainException;
 use OCA\SurveyCheck\Exception\ValidationException;
+use OCA\SurveyCheck\Service\OptionService;
 use OCA\SurveyCheck\Service\ParticipationService;
+use OCA\SurveyCheck\Service\QuestionTypeRegistry;
 use OCA\SurveyCheck\Service\RoleService;
+use OCA\SurveyCheck\Service\SanitizeService;
 use OCA\SurveyCheck\Service\SubmissionContext;
 use OCA\SurveyCheck\Service\SubmissionService;
 use OCA\SurveyCheck\Service\SurveyService;
@@ -53,6 +56,9 @@ class AnswerApiController extends Controller
 		private readonly DraftMapper $drafts,
 		private readonly RoleService $roles,
 		private readonly SurveyMapper $surveyMapper,
+		private readonly OptionService $options,
+		private readonly SanitizeService $sanitize,
+		private readonly QuestionTypeRegistry $types,
 		private readonly IDBConnection $db,
 	) {
 		parent::__construct($appName, $request);
@@ -111,14 +117,42 @@ class AnswerApiController extends Controller
 			[$p, $survey] = $this->ownedParticipation($participationId);
 			$questionDefs = [];
 			foreach ($this->questions->listForSurvey((int)$survey->getId()) as $q) {
-				$questionDefs[] = [
+				$type = $q->getType();
+				$payload = json_decode((string)$q->getPayloadJson(), true) ?: [];
+				$def = [
 					'id' => (int)$q->getId(), 'ord' => $q->getOrd(),
 					'section' => $q->getSection(),
 					'section_title' => $q->getSectionTitle(),
-					'type' => $q->getType(), 'title' => $q->getTitle(),
+					'type' => $type, 'title' => $q->getTitle(),
 					'help' => $q->getHelpText(), 'required' => $q->getRequired() === 1,
-					'payload' => json_decode((string)$q->getPayloadJson(), true) ?: [],
+					'payload' => $payload,
 				];
+				if (in_array($type, ['suggest_choice', 'suggest_schedule'], true)) {
+					// NN-14: approved-only pool in this respondent's stable fair
+					// order. Seeds may be pinned first, but no suggester identity
+					// or participation provenance is ever part of the ballot DTO.
+					$suggestCfg = (array)($payload['suggest'] ?? []);
+					$pool = [];
+					foreach ($this->options->ballotOrder(
+						$q,
+						$p->getRespondentKey(),
+						($suggestCfg['pin_seed'] ?? true) === true,
+					) as $option) {
+						$pool[] = [
+							'id' => (int)$option->getId(),
+							'text' => $option->getText(),
+							'date' => $option->getDateValue()?->format('Y-m-d'),
+							'seed' => $option->getSource() === 'seed',
+							'pinned' => $option->getPinned() === 1,
+						];
+					}
+					$def['approved_options'] = $pool;
+					$def['can_suggest'] = true; // every configured class includes internal respondents
+				}
+				if ($type === 'info') {
+					$def['info_html'] = $this->sanitize->markdownSubset((string)($payload['markdown'] ?? ''));
+				}
+				$questionDefs[] = $def;
 			}
 			// Anonymous tier must never load a server-side draft: the draft is
 			// keyed to the respondent and would re-link "anonymous" answers.
@@ -186,12 +220,55 @@ class AnswerApiController extends Controller
 		}
 	}
 
+	/**
+	 * Boundary pre-validation solely for field-error attribution. The submit
+	 * engine remains the authoritative validator and repeats every check inside
+	 * its transaction; here we only learn WHICH question failed so the response
+	 * can carry q_<id> keys the answer page can place next to their controls.
+	 *
+	 * @param array<int|string,mixed> $rawAnswers
+	 * @throws ValidationException
+	 */
+	private function validateForFieldAttribution(\OCA\SurveyCheck\Db\Survey $survey, \OCA\SurveyCheck\Db\Participation $p, array $rawAnswers): void
+	{
+		foreach ($this->questions->listForSurvey((int)$survey->getId()) as $q) {
+			$type = $q->getType();
+			if (!$this->types->isAnswered($type)) {
+				continue;
+			}
+			$raw = $rawAnswers[$q->getId()] ?? $rawAnswers[(string)$q->getId()] ?? null;
+			if ($raw === null) {
+				if ($q->getRequired() === 1) {
+					throw new ValidationException('required', 'required', ['q_' . $q->getId() => 'required']);
+				}
+				continue;
+			}
+			$payload = json_decode((string)$q->getPayloadJson(), true) ?: [];
+			$approved = [];
+			if (in_array($type, ['suggest_choice', 'suggest_schedule'], true)) {
+				$suggestCfg = (array)($payload['suggest'] ?? []);
+				foreach ($this->options->ballotOrder($q, $p->getRespondentKey(), ($suggestCfg['pin_seed'] ?? true) === true) as $option) {
+					$approved[] = (string)$option->getId();
+				}
+			}
+			try {
+				$this->types->normalizeAnswer($type, (array)$raw, $payload, $approved);
+			} catch (ValidationException $e) {
+				throw new ValidationException($e->getErrorCode(), $e->getMessage(),
+					['q_' . $q->getId() => $e->getErrorCode()]);
+			}
+		}
+	}
+
 	#[NoAdminRequired]
 	public function submit(int $participationId): DataResponse
 	{
 		try {
 			[$p, $survey] = $this->ownedParticipation($participationId);
 			$answers = $this->request->getParam('answers', []);
+			if (is_array($answers)) {
+				$this->validateForFieldAttribution($survey, $p, $answers);
+			}
 			$ctx = new SubmissionContext(
 				participation: $p,
 				respondentKey: $p->getRespondentKey(),
@@ -209,6 +286,65 @@ class AnswerApiController extends Controller
 				'amended' => $result['amended'],
 				'replayed' => $result['replayed'],
 				'amend_key' => $result['amend_key'] ?? null]);
+		} catch (\Throwable $e) {
+			return $this->fail($e);
+		}
+	}
+
+	/**
+	 * Respondent suggestion for a dynamic poll. This mirrors the guest
+	 * surface's moderation decision while classifying the caller as an
+	 * authenticated internal respondent; the participation row remains the
+	 * ownership credential and anonymous tiers still store no proposer join.
+	 *
+	 * Route wiring lives in appinfo/routes.php (owned separately); the method
+	 * is intentionally small and uniform-404-safe for that route.
+	 */
+	#[NoAdminRequired]
+	public function suggest(int $participationId): DataResponse
+	{
+		try {
+			[$p, $survey] = $this->ownedParticipation($participationId);
+			if ($survey->getStatus() !== 'open') {
+				throw new DomainException('closed', 'This survey is not accepting suggestions.', 410);
+			}
+			$questionId = $this->intParam('question_id');
+			if ($questionId === null) {
+				throw ValidationException::field('question_id', 'required');
+			}
+			$question = $this->questions->find($questionId);
+			if ($question === null || $question->getSurveyId() !== (int)$survey->getId()) {
+				throw ValidationException::notFound();
+			}
+			if (!in_array($question->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
+				throw ValidationException::field('question_id', 'invalid_type');
+			}
+			$payload = json_decode((string)$question->getPayloadJson(), true) ?: [];
+			$dateValue = null;
+			$rawDate = trim($this->strParam('date'));
+			if ($rawDate !== '') {
+				$date = \DateTime::createFromFormat('!Y-m-d', $rawDate, new \DateTimeZone('UTC'));
+				if ($date === false || $date->format('Y-m-d') !== $rawDate) {
+					throw ValidationException::field('date', 'date_invalid');
+				}
+				$dateValue = $date;
+			}
+			$option = $this->options->suggest(
+				$question,
+				$survey,
+				(array)($payload['suggest'] ?? []),
+				$this->strParam('text'),
+				false,
+				(int)$p->getId(),
+				$dateValue,
+				'internal',
+			);
+			return new DataResponse(['success' => true, 'suggestion' => [
+				'id' => (int)$option->getId(),
+				'status' => $option->getStatus(),
+				'text' => $option->getText(),
+				'date' => $option->getDateValue()?->format('Y-m-d'),
+			]]);
 		} catch (\Throwable $e) {
 			return $this->fail($e);
 		}

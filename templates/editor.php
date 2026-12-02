@@ -8,7 +8,7 @@ $_['pageHelp'] = $l->t('Questions, settings and sharing.');
 include __DIR__ . '/parts/app-shell-context.php';
 include __DIR__ . '/common/page-start.php';
 ?>
-		<div data-svc-editor data-svc-survey-id="<?php p((string)$_['surveyId']); ?>">
+		<div class="svc-editor" data-svc-editor data-svc-survey-id="<?php p((string)$_['surveyId']); ?>">
 			<section class="svc-panel" aria-labelledby="svc-ed-title">
 				<h2 id="svc-ed-title"><?php p($l->t('Basics')); ?></h2>
 				<div class="svc-field">

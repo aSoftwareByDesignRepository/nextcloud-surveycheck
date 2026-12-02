@@ -5,6 +5,7 @@ namespace OCA\SurveyCheck\Tests\Unit\Service;
 
 use OCA\SurveyCheck\Db\Outcome;
 use OCA\SurveyCheck\Db\OutcomeMapper;
+use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\Participation;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\Survey;
@@ -26,6 +27,7 @@ final class OutcomeServiceTest extends TestCase
 		return new OutcomeService(
 			$o['outcomes'] ?? $this->outcomes(),
 			$o['participations'] ?? $this->createMock(ParticipationMapper::class),
+			$o['invitations'] ?? $this->createMock(InvitationMapper::class),
 			$o['outbox'] ?? $this->createMock(OutboxService::class),
 			$o['sanitize'] ?? new SanitizeService(),
 			$o['audit'] ?? $this->createMock(AuditService::class),
@@ -71,7 +73,7 @@ final class OutcomeServiceTest extends TestCase
 		$outbox->expects(self::once())->method('enqueue')
 			->with(OutboxService::KIND_OUTCOME, '',
 				self::callback(static fn (array $p): bool => ($p['to_uid'] ?? '') === 'alice'),
-				'outcome:3:1');
+				'outcome:3:u:alice');
 
 		$this->service(['participations' => $participations, 'outbox' => $outbox])
 			->publish($this->survey('identified'), 'what happened', 'owner');

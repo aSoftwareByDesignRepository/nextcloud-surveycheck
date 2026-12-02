@@ -141,6 +141,69 @@
 .svc-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .svc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+
+/* Narrow screens turn matrix tables into labelled cards; no horizontal scroll trap. */
+@media (max-width: 767px) {
+	.svc-table--responsive {
+		display: block;
+	}
+	.svc-table--responsive thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.svc-table--responsive tbody,
+	.svc-table--responsive tr {
+		display: block;
+		width: 100%;
+	}
+	.svc-table--responsive tr {
+		margin-block-end: var(--svc-space-3, 12px);
+		padding: var(--svc-space-2, 8px);
+		border: 1px solid color-mix(in srgb, var(--svc-muted) 24%, transparent);
+		border-radius: var(--svc-radius-md, 10px);
+	}
+	.svc-table--responsive th,
+	.svc-table--responsive td {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--svc-space-3, 12px);
+		width: 100%;
+		min-height: 44px;
+		padding: var(--svc-space-2, 8px) 0;
+		border-bottom: 0;
+		text-align: start;
+	}
+	.svc-table--responsive th[scope="row"] {
+		display: block;
+		padding-block-end: var(--svc-space-2, 8px);
+		font-weight: 700;
+	}
+	.svc-table--responsive td::before {
+		content: attr(data-label);
+		font-weight: 600;
+		color: var(--svc-muted);
+	}
+	.svc-table--responsive .svc-likert__pick {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.svc-table--responsive .svc-likert__pick input {
+		width: 24px;
+		height: 24px;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.svc-choice, .svc-scale__num, .svc-btn { transition: none; }
 }

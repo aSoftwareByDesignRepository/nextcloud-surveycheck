@@ -62,6 +62,27 @@ class ParticipationMapper extends QBMapper
 	}
 
 	/**
+	 * Canonical delivery-row lookup. `ORDER BY id` + one row makes the read
+	 * deterministic even when a pre-spine legacy database already carries a
+	 * duplicate; callers must reuse that row instead of inserting another.
+	 */
+	public function findByRef(int $surveyId, string $refType, int $refId): ?Participation
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('survey_id', $qb->createNamedParameter($surveyId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('ref_type', $qb->createNamedParameter($refType)))
+			->andWhere($qb->expr()->eq('ref_id', $qb->createNamedParameter($refId, IQueryBuilder::PARAM_INT)))
+			->orderBy('id', 'ASC')
+			->setMaxResults(1);
+		try {
+			return $this->findEntity($qb);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+	}
+
+	/**
 	 * Has this user an answered participation on the survey? Drives the
 	 * 'participants' results-visibility leg (spec §10.4). Indexed single-row
 	 * probe (svc_part_uid_idx) — never a full scan.

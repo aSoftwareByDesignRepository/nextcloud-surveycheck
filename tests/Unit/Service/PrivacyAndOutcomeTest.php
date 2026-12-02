@@ -8,6 +8,7 @@ use OCA\SurveyCheck\Db\Optout;
 use OCA\SurveyCheck\Db\OptoutMapper;
 use OCA\SurveyCheck\Db\Outcome;
 use OCA\SurveyCheck\Db\OutcomeMapper;
+use OCA\SurveyCheck\Db\InvitationMapper;
 use OCA\SurveyCheck\Db\Participation;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\Survey;
@@ -87,7 +88,7 @@ final class PrivacyAndOutcomeTest extends TestCase
 	{
 		$outcomes = $this->createMock(OutcomeMapper::class);
 		$outcomes->method('insert')->willReturnArgument(0);
-		return new OutcomeService($outcomes, $parts, $outbox, new SanitizeService(),
+		return new OutcomeService($outcomes, $parts, $this->createMock(InvitationMapper::class), $outbox, new SanitizeService(),
 			$this->createMock(AuditService::class));
 	}
 

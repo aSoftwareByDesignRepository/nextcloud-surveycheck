@@ -11,9 +11,11 @@ use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\ShareLinkMapper;
 use OCA\SurveyCheck\Db\Survey;
 use OCA\SurveyCheck\Service\AuditService;
+use OCA\SurveyCheck\Service\CircleService;
 use OCA\SurveyCheck\Service\OutboxService;
 use OCA\SurveyCheck\Service\OptOutService;
 use OCA\SurveyCheck\Service\ParticipationService;
+use OCA\SurveyCheck\Service\RoleService;
 use OCA\SurveyCheck\Service\SanitizeService;
 use OCA\SurveyCheck\Service\TokenService;
 use OCP\IConfig;
@@ -35,6 +37,14 @@ final class ParticipationServiceTest extends TestCase
 		$m['shareLinks'] = $overrides['shareLinks'] ?? $this->createMock(ShareLinkMapper::class);
 		$m['userManager'] = $overrides['userManager'] ?? $this->createMock(IUserManager::class);
 		$m['groupManager'] = $overrides['groupManager'] ?? $this->createMock(IGroupManager::class);
+		$m['circles'] = $overrides['circles'] ?? $this->createMock(CircleService::class);
+		if (!isset($overrides['roles'])) {
+			$roles = $this->createMock(RoleService::class);
+			$roles->method('isAppAdmin')->willReturn(true);
+			$m['roles'] = $roles;
+		} else {
+			$m['roles'] = $overrides['roles'];
+		}
 		$m['tokens'] = $overrides['tokens'] ?? $this->tokens();
 		$m['sanitize'] = $overrides['sanitize'] ?? new SanitizeService();
 		$m['optOut'] = $overrides['optOut'] ?? $this->createMock(OptOutService::class);
@@ -45,7 +55,7 @@ final class ParticipationServiceTest extends TestCase
 		$this->mocks = $m;
 		return new ParticipationService(
 			$m['participations'], $m['assignments'], $m['invitations'], $m['shareLinks'],
-			$m['userManager'], $m['groupManager'], $m['tokens'], $m['sanitize'],
+			$m['userManager'], $m['groupManager'], $m['circles'], $m['roles'], $m['tokens'], $m['sanitize'],
 			$m['optOut'], $m['audit'], $m['outbox'], $m['db'], $m['config'], null,
 		);
 	}
@@ -204,6 +214,51 @@ final class ParticipationServiceTest extends TestCase
 		self::assertSame(2, $result['created']);
 	}
 
+	public function testCircleAssignmentFansOutToLiveLocalMembers(): void
+	{
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('mayTargetCircle')->willReturn(true);
+		$circles->method('localUserIdsInCircle')->willReturn(['alice', 'carol']);
+		$participations = $this->createMock(ParticipationMapper::class);
+		$participations->method('findByKey')->willReturn(null);
+		$insertedUids = [];
+		$participations->method('insert')->willReturnCallback(
+			static function (Participation $p) use (&$insertedUids): Participation {
+				$insertedUids[] = $p->getRespondentUid();
+				return $p;
+			});
+
+		$result = $this->service(['circles' => $circles, 'participations' => $participations])
+			->createAssignments($this->survey(), [['type' => 'circle', 'id' => 'circle-1']], null, 'full', 'owner');
+
+		sort($insertedUids);
+		self::assertSame(['alice', 'carol'], $insertedUids);
+		self::assertSame(2, $result['created']);
+	}
+
+	public function testAuthorCannotTargetCircleTheyDoNotBelongTo(): void
+	{
+		$roles = $this->createMock(RoleService::class);
+		$roles->method('isAppAdmin')->willReturn(false);
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('mayTargetCircle')->willReturn(false);
+		$this->expectException(\OCA\SurveyCheck\Exception\ValidationException::class);
+		$this->service(['circles' => $circles, 'roles' => $roles])->createAssignments(
+			$this->survey(), [['type' => 'circle', 'id' => 'secret-circle']], null, 'full', 'author');
+	}
+
+	public function testAuthorCannotTargetGroupTheyDoNotBelongTo(): void
+	{
+		$roles = $this->createMock(RoleService::class);
+		$roles->method('isAppAdmin')->willReturn(false);
+		$groupManager = $this->createMock(IGroupManager::class);
+		$groupManager->method('groupExists')->willReturn(true);
+		$groupManager->method('isInGroup')->willReturn(false);
+		$this->expectException(\OCA\SurveyCheck\Exception\ValidationException::class);
+		$this->service(['groupManager' => $groupManager, 'roles' => $roles])->createAssignments(
+			$this->survey(), [['type' => 'group', 'id' => 'all-staff']], null, 'full', 'author');
+	}
+
 	public function testUnknownUserInTargetsIsRejected(): void
 	{
 		$userManager = $this->createMock(IUserManager::class);
@@ -294,7 +349,7 @@ final class ParticipationServiceTest extends TestCase
 	 * @param list<\OCA\SurveyCheck\Db\Assignment> $assignRows
 	 * @param array<string,array<string,string>> $groupMembers gid → uid → display
 	 */
-	private function reconcileService(array $assignRows, array $groupMembers, array $pendingRows, array &$deleted, array &$inserted): ParticipationService
+	private function reconcileService(array $assignRows, array $groupMembers, array $pendingRows, array &$deleted, array &$inserted, array $circleMembers = []): ParticipationService
 	{
 		$groupManager = $this->createMock(IGroupManager::class);
 		$groupManager->method('groupExists')->willReturnCallback(
@@ -331,8 +386,13 @@ final class ParticipationServiceTest extends TestCase
 				$deleted[] = $id;
 			});
 
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('localUserIdsInCircle')->willReturnCallback(
+			static fn (string $circleId): ?array => $circleMembers[$circleId] ?? null);
+
 		return $this->service([
 			'groupManager' => $groupManager,
+			'circles' => $circles,
 			'assignments' => $assignments,
 			'participations' => $participations,
 		]);
@@ -445,6 +505,37 @@ final class ParticipationServiceTest extends TestCase
 			$deleted, $inserted);
 		$result = $svc->reconcileGroupMembership($this->survey());
 		self::assertSame([], $deleted, 'illegible legacy rows mean incomplete coverage — never remove');
+		self::assertSame(0, $result['removed']);
+	}
+
+	public function testReconcileAddsJoinerAndRemovesLeaverForCircleAssignments(): void
+	{
+		$deleted = [];
+		$inserted = [];
+		$svc = $this->reconcileService(
+			[$this->assignRow('circle', 'circle-1')],
+			[],
+			[$this->partRow(1, 'alice'), $this->partRow(2, 'bob')],
+			$deleted, $inserted,
+			['circle-1' => ['alice', 'carol']]);
+		$result = $svc->reconcileGroupMembership($this->survey());
+		self::assertSame(['carol'], $inserted);
+		self::assertSame([2], $deleted);
+		self::assertSame(['added' => 1, 'removed' => 1], $result);
+	}
+
+	public function testReconcileNeverRemovesWhenCircleMembershipIsUnresolvable(): void
+	{
+		$deleted = [];
+		$inserted = [];
+		$svc = $this->reconcileService(
+			[$this->assignRow('circle', 'dissolved-circle')],
+			[],
+			[$this->partRow(2, 'bob')],
+			$deleted, $inserted,
+			[]);
+		$result = $svc->reconcileGroupMembership($this->survey());
+		self::assertSame([], $deleted);
 		self::assertSame(0, $result['removed']);
 	}
 

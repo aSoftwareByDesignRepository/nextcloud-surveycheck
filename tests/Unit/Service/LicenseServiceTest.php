@@ -9,6 +9,7 @@ use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\ShareLinkMapper;
 use OCA\SurveyCheck\Db\SurveyAclMapper;
 use OCA\SurveyCheck\Db\SurveyMapper;
+use OCA\SurveyCheck\Service\CircleService;
 use OCA\SurveyCheck\Service\ConfigService;
 use OCA\SurveyCheck\Service\LicenseService;
 use OCP\IGroupManager;
@@ -53,7 +54,7 @@ final class LicenseServiceTest extends TestCase
 			static fn (string $uid): bool => in_array($uid, $existingUsers, true));
 		$groups = $this->createMock(IGroupManager::class);
 		return new LicenseService($config, $links, $participations, new Svc2ProductWireCodec(),
-			$surveys, $acl, $users, $groups);
+			$surveys, $acl, $users, $groups, $this->createMock(CircleService::class));
 	}
 
 	private function managerGrant(string $type, string $id, int $surveyId = 1): \OCA\SurveyCheck\Db\SurveyAcl
@@ -269,15 +270,35 @@ final class LicenseServiceTest extends TestCase
 		$groups->method('get')->willReturnCallback(
 			static fn (string $gid): ?\OCP\IGroup => $gid === 'mgmt' ? $group : null);
 		$svc = new LicenseService($config, $links, $participations, new Svc2ProductWireCodec(),
-			$surveys, $acl, $users, $groups);
+			$surveys, $acl, $users, $groups, $this->createMock(CircleService::class));
 		self::assertSame(['ginny', 'harry'], $svc->seatHolders());
 
 		// Dissolved group → inert grant, zero seats (spec §3.2d live resolution).
 		$groups2 = $this->createMock(IGroupManager::class);
 		$groups2->method('get')->willReturn(null);
 		$svc2 = new LicenseService($config, $links, $participations, new Svc2ProductWireCodec(),
-			$surveys, $acl, $users, $groups2);
+			$surveys, $acl, $users, $groups2, $this->createMock(CircleService::class));
 		self::assertSame([], $svc2->seatHolders());
+	}
+
+	public function testCircleManagerGrantExpandsLiveMembersIntoSeatHolders(): void
+	{
+		$config = $this->createMock(ConfigService::class);
+		$config->method('get')->willReturn('');
+		$links = $this->createMock(ShareLinkMapper::class);
+		$participations = $this->createMock(ParticipationMapper::class);
+		$surveys = $this->createMock(SurveyMapper::class);
+		$surveys->method('listOwnerUids')->willReturn([]);
+		$acl = $this->createMock(SurveyAclMapper::class);
+		$acl->method('listManagerGrants')->willReturn([$this->managerGrant('circle', 'circle-1')]);
+		$users = $this->createMock(IUserManager::class);
+		$users->method('userExists')->willReturn(true);
+		$circles = $this->createMock(CircleService::class);
+		$circles->method('localUserIdsInCircle')->willReturn(['carol', 'dave']);
+		$svc = new LicenseService($config, $links, $participations, new Svc2ProductWireCodec(),
+			$surveys, $acl, $users, $this->createMock(IGroupManager::class), $circles);
+
+		self::assertSame(['carol', 'dave'], $svc->seatHolders());
 	}
 
 	public function testSeatUsageMeterShapeAndCapFlag(): void

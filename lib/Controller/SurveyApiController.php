@@ -58,6 +58,7 @@ class SurveyApiController extends Controller
 		private readonly QuestionMapper $questions,
 		private readonly ErasureService $erasure,
 		private readonly AclService $acl,
+		private readonly \OCA\SurveyCheck\Service\CircleService $circles,
 		private readonly ParticipationService $participation,
 		private readonly VotingCodeService $codes,
 		private readonly ResultsService $results,
@@ -120,6 +121,19 @@ class SurveyApiController extends Controller
 		if ($user !== null) {
 			$grants = array_merge($grants, $this->aclMapper->listForGroups(
 				$this->groupManager->getUserGroupIds($user)));
+		}
+		// Circle grants cannot be indexed by membership because membership is
+		// live. They are discovery candidates only; the per-circle check and the
+		// final effective-level check keep dissolved/left circles inert.
+		$checkedCircles = [];
+		foreach ($this->aclMapper->listForType('circle') as $grant) {
+			$circleId = (string)$grant->getGranteeId();
+			if (!array_key_exists($circleId, $checkedCircles)) {
+				$checkedCircles[$circleId] = $this->circles->isUserInCircle($uid, $circleId);
+			}
+			if ($checkedCircles[$circleId]) {
+				$grants[] = $grant;
+			}
 		}
 		foreach ($grants as $grant) {
 			$surveyId = (int)$grant->getSurveyId();
@@ -355,9 +369,8 @@ class SurveyApiController extends Controller
 	{
 		try {
 			$s = $this->surveys->findForUser($id, $this->uid(), 'manager');
-			if (!$this->license->allows(LicenseService::CAP_QR_POSTERS)) {
-				throw new DomainException('license_required', 'QR posters require a SurveyCheck license.', 403);
-			}
+			// Revocation is the emergency brake for a leaked public URL. It must
+			// stay available even when the paid QR/embed feature set is not.
 			$link = $this->links->find($linkId);
 			if ($link === null || $link->getSurveyId() !== (int)$s->getId()) {
 				throw ValidationException::notFound();
@@ -467,17 +480,36 @@ class SurveyApiController extends Controller
 			$s = $this->surveys->findForUser($id, $this->uid(), 'manager');
 			$out = [];
 			foreach ($this->invitations->listForSurvey((int)$s->getId()) as $inv) {
-				$out[] = [
-					'id' => (int)$inv->getId(), 'email' => $inv->getEmail(),
-					'status' => $inv->getStatus(), 'wave' => $inv->getWave(),
-					'sent_at' => $inv->getSentAt()?->format('c'),
-					'answered_at' => $inv->getAnsweredAt()?->format('c'),
-				];
+				$out[] = self::invitationRow($s, $inv);
 			}
 			return new DataResponse(['success' => true, 'invitations' => $out]);
 		} catch (\Throwable $e) {
 			return $this->fail($e);
 		}
+	}
+
+	/**
+	 * Manager-facing invitation row. Anonymous-tier answer/decline states are
+	 * deliberately indistinguishable from a delivered invitation: the owner may
+	 * manage transport, but must never learn WHICH external respondent answered
+	 * (NN-01). Aggregate turnout remains available through participationMatrix.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private static function invitationRow(\OCA\SurveyCheck\Db\Survey $survey, \OCA\SurveyCheck\Db\Invitation $inv): array
+	{
+		$status = $inv->getStatus();
+		$answeredAt = $inv->getAnsweredAt()?->format('c');
+		if ($survey->getTier() === 'anonymous' && in_array($status, ['answered', 'declined'], true)) {
+			$status = 'sent';
+			$answeredAt = null;
+		}
+		return [
+			'id' => (int)$inv->getId(), 'email' => $inv->getEmail(),
+			'status' => $status, 'wave' => $inv->getWave(),
+			'sent_at' => $inv->getSentAt()?->format('c'),
+			'answered_at' => $answeredAt,
+		];
 	}
 
 	#[NoAdminRequired]
@@ -538,8 +570,17 @@ class SurveyApiController extends Controller
 			$results = ($sliceQ !== null && $sliceO !== null)
 				? $this->results->slicedResultsFor($s, (int)$sliceQ, (string)$sliceO)
 				: $this->results->resultsFor($s);
+			$outcomes = [];
+			foreach ($this->outcomes->timeline($s) as $outcome) {
+				$outcomes[] = [
+					'id' => (int)$outcome->getId(),
+					'body' => $outcome->getBody(),
+					'published_at' => $outcome->getPublishedAt()?->format('c'),
+				];
+			}
 			return new DataResponse(['success' => true,
 				'results' => $results,
+				'outcomes' => $outcomes,
 				'trend' => $this->results->trendFor($s)]);
 		} catch (\Throwable $e) {
 			return $this->fail($e);
