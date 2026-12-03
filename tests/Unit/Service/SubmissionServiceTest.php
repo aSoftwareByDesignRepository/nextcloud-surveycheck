@@ -337,6 +337,77 @@ final class SubmissionServiceTest extends TestCase
 		}
 	}
 
+	public function testMissingRequiredAnswerRejectsBeforeAnyBallotWrite(): void
+	{
+		$question = $this->question(11, 'text_short', 1, '{"max_len":100}');
+		$db = $this->createMock(IDBConnection::class);
+		$db->expects(self::once())->method('rollBack');
+		$db->expects(self::never())->method('commit');
+		$this->dependency(SurveyMapper::class)->method('findForUpdate')->willReturn($this->openSurvey());
+		$this->dependency(QuestionMapper::class)->method('listForSurvey')->willReturn([$question]);
+		$this->dependency(ResponseMapper::class)->expects(self::never())->method('insert');
+		$this->expectException(\OCA\SurveyCheck\Exception\ValidationException::class);
+		$this->service($db, $this->createMock(IdempotencyService::class), null, $this->realTypes())
+			->submit($this->openSurvey(), [], null,
+				new SubmissionContext(openLinkKey: 'a:ballot', shareLinkId: 3, credentialHash: 'link'));
+	}
+
+	public function testInfoQuestionNeverStoresAnAnswerAndAnonymousResponseCarriesNoIdentityOrExactTime(): void
+	{
+		$question = $this->question(11, 'info', 0, '{"body":"read me"}');
+		$db = $this->createMock(IDBConnection::class);
+		$db->expects(self::once())->method('commit');
+		$this->dependency(SurveyMapper::class)->method('findForUpdate')->willReturn($this->openSurvey());
+		$this->dependency(SurveyMapper::class)->method('recordResponse')->willReturn(1);
+		$this->dependency(QuestionMapper::class)->method('listForSurvey')->willReturn([$question]);
+		$this->dependency(ResponseMapper::class)->expects(self::once())->method('insert')->willReturnCallback(static function ($response) {
+			self::assertNull($response->getIdentityKey());
+			self::assertNull($response->getSubmittedAt());
+			$response->setId(42);
+			return $response;
+		});
+		$this->dependency(AnswerMapper::class)->expects(self::never())->method('insert');
+		$this->dependency(ParticipationMapper::class)->expects(self::once())->method('insert');
+		$result = $this->service($db, $this->createMock(IdempotencyService::class), null, $this->realTypes())
+			->submit($this->openSurvey(), [11 => ['text' => 'must not persist']], null,
+				new SubmissionContext(openLinkKey: 'a:ballot', shareLinkId: 3, credentialHash: 'link'));
+		self::assertSame(['response_id' => 42, 'amended' => false, 'replayed' => false], $result);
+	}
+
+	public function testSuggestChoiceRejectsAnOptionOutsideTheApprovedPoolBeforeWriting(): void
+	{
+		$question = $this->question(11, 'suggest_choice', 1, '{"suggest":{"vote_mode":"multi"}}');
+		$approved = new \OCA\SurveyCheck\Db\SvcOption();
+		$approved->setId(20);
+		$db = $this->createMock(IDBConnection::class);
+		$db->expects(self::once())->method('rollBack');
+		$this->dependency(SurveyMapper::class)->method('findForUpdate')->willReturn($this->openSurvey());
+		$this->dependency(QuestionMapper::class)->method('listForSurvey')->willReturn([$question]);
+		$this->dependency(SvcOptionMapper::class)->method('listApproved')->with(11)->willReturn([$approved]);
+		$this->dependency(ResponseMapper::class)->expects(self::never())->method('insert');
+		$this->expectException(\OCA\SurveyCheck\Exception\ValidationException::class);
+		$this->service($db, $this->createMock(IdempotencyService::class), null, $this->realTypes())
+			->submit($this->openSurvey(), [11 => ['option_ids' => ['99']]], null,
+				new SubmissionContext(openLinkKey: 'a:ballot', shareLinkId: 3, credentialHash: 'link'));
+	}
+
+	private function question(int $id, string $type, int $required, string $payload): \OCA\SurveyCheck\Db\Question
+	{
+		$q = new \OCA\SurveyCheck\Db\Question();
+		$q->setId($id);
+		$q->setSurveyId(7);
+		$q->setType($type);
+		$q->setTitle('Question');
+		$q->setRequired($required);
+		$q->setPayloadJson($payload);
+		return $q;
+	}
+
+	private function realTypes(): QuestionTypeRegistry
+	{
+		return new QuestionTypeRegistry(new \OCA\SurveyCheck\Service\SanitizeService());
+	}
+
 	private function openSurvey(): Survey
 	{
 		$survey = new Survey();
@@ -347,7 +418,7 @@ final class SubmissionServiceTest extends TestCase
 		return $survey;
 	}
 
-	private function service(IDBConnection $db, IdempotencyService $idem, ?ResponseMapper $responses = null): SubmissionService
+	private function service(IDBConnection $db, IdempotencyService $idem, ?ResponseMapper $responses = null, ?QuestionTypeRegistry $types = null): SubmissionService
 	{
 		return new SubmissionService(
 			$db,
@@ -358,7 +429,7 @@ final class SubmissionServiceTest extends TestCase
 			$this->dependency(ParticipationMapper::class),
 			$this->dependency(InvitationMapper::class),
 			$this->dependency(SvcOptionMapper::class),
-			$this->dependency(QuestionTypeRegistry::class),
+			$types ?? $this->dependency(QuestionTypeRegistry::class),
 			$idem,
 			$this->dependency(VotingCodeService::class),
 			$this->dependency(AuditService::class),

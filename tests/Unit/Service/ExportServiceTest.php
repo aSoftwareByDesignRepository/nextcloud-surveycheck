@@ -69,6 +69,34 @@ final class ExportServiceTest extends TestCase
 		self::assertStringContainsString('Insufficient responses', $csv);
 	}
 
+	public function testCsvUsesBallotVisibleLabelsForDynamicSuggestionOptions(): void
+	{
+		$results = $this->createMock(ResultsService::class);
+		$results->method('resultsFor')->willReturn([
+			'under_floor' => false, 'n' => 5,
+			'per_question' => [11 => [
+				'under_floor' => false, 'n' => 5, 'type' => 'suggest_choice',
+				'counts' => ['42' => 5], 'pct' => ['42' => 100],
+				'option_labels' => ['42' => 'Bowling night'],
+			]],
+			'questions' => [],
+		]);
+		$q = new Question();
+		$q->setId(11);
+		$q->setType('suggest_choice');
+		$q->setTitle('Ideas');
+		$q->setOrd(0);
+		$q->setPayloadJson('{}');
+		$questions = $this->createMock(QuestionMapper::class);
+		$questions->method('listForSurvey')->willReturn([$q]);
+		$s = new Survey();
+		$s->setId(1);
+		$s->setTitle('Pulse');
+		$csv = $this->service($results, $questions)->resultsCsv($s, 'owner');
+		self::assertStringContainsString('Bowling night', $csv);
+		self::assertStringNotContainsString('Ideas;suggest_choice;42;', $csv);
+	}
+
 	public function testCsvMarksPerQuestionFloorWithoutLeakingCounts(): void
 	{
 		$results = $this->createMock(ResultsService::class);

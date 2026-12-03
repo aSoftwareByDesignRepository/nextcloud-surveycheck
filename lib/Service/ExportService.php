@@ -183,6 +183,9 @@ class ExportService
 		foreach (($payload['options'] ?? []) as $o) {
 			$optionText[(string)$o['id']] = (string)$o['text'];
 		}
+		foreach (($agg['option_labels'] ?? []) as $id => $text) {
+			$optionText[(string)$id] = (string)$text;
+		}
 		$rows = [];
 		switch ($type) {
 			case 'single':
@@ -232,7 +235,7 @@ class ExportService
 			case 'suggest_schedule':
 				foreach (($agg['tally'] ?? []) as $optId => $states) {
 					$rows[] = [
-						$optId,
+						$optionText[(string)$optId] ?? (string)$optId,
 						'yes:' . ($states['yes'] ?? 0) . ' if-needed:' . ($states['ifneeded'] ?? 0) . ' no:' . ($states['no'] ?? 0),
 						'score ' . ($agg['scores'][$optId] ?? 0),
 					];
