@@ -1,0 +1,20 @@
+{
+  "prefix": "svc",
+  "outDir": "craft/web",
+  "viewports": [
+    { "name": "mobile", "width": 320, "height": 800 },
+    { "name": "tablet", "width": 768, "height": 800 },
+    { "name": "desktop", "width": 1280, "height": 800 }
+  ],
+  "surfaces": [
+    { "id": "surveys", "path": "/surveys", "states": ["populated"], "dark": true },
+    { "id": "editor", "path": "/surveys/{surveyId}/edit", "states": ["populated"], "dark": true },
+    { "id": "participation", "path": "/surveys/{surveyId}/participation", "states": ["populated"], "dark": true },
+    { "id": "results", "path": "/surveys/{surveyId}/results", "states": ["populated"], "dark": true },
+    { "id": "moderation", "path": "/surveys/{surveyId}/moderation", "states": ["populated"], "dark": true },
+    { "id": "answer", "path": "/answer/{participationId}", "states": ["populated"], "dark": true },
+    { "id": "settings", "path": "/settings", "states": ["current"], "dark": true },
+    { "id": "guest-ballot", "path": "/s/{shareToken}", "states": ["populated"], "dark": true, "guest": true },
+    { "id": "guest-not-found", "path": "/s/AAAAAAAAAAAAAAAAAAAAAAAABBBBBBBBBBBBBBBBBBBBBBBB", "states": ["current"], "dark": true, "guest": true }
+  ]
+}
