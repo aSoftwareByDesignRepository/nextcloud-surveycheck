@@ -93,7 +93,9 @@ class Svc2ProductWireCodec
 		}
 		$payloadBytes = VendorPublicKey::base64urlDecode($parts[1]);
 		$signature = VendorPublicKey::base64urlDecode($parts[2]);
-		if ($payloadBytes === false || $signature === false || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES) {
+		if ($payloadBytes === false || $signature === false || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES
+			|| VendorPublicKey::base64urlEncode($payloadBytes) !== $parts[1]
+			|| VendorPublicKey::base64urlEncode($signature) !== $parts[2]) {
 			return self::ERROR_INVALID_FORMAT;
 		}
 		if (!sodium_crypto_sign_verify_detached($signature, $payloadBytes, VendorPublicKey::bytes())) {

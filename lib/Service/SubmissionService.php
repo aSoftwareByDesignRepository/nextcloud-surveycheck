@@ -365,16 +365,27 @@ class SubmissionService
 
 	private function assertAccepting(Survey $survey, \DateTime $now): void
 	{
-		if ($survey->getStatus() !== 'open') {
-			throw new DomainException('closed', 'This survey is not accepting responses.', 410);
-		}
 		if ($survey->getOpensAt() !== null && $now < $survey->getOpensAt()) {
 			throw new DomainException('not_open', 'This survey is not open yet.', 410);
 		}
-		if ($survey->getClosesAt() !== null
-			&& $now->getTimestamp() - $survey->getClosesAt()->getTimestamp() > self::CLOSE_GRACE_SECONDS) {
-			throw new DomainException('closed', 'This survey has closed.', 410);
+		if ($survey->getStatus() === 'open') {
+			if ($survey->getClosesAt() !== null
+				&& $now->getTimestamp() - $survey->getClosesAt()->getTimestamp() > self::CLOSE_GRACE_SECONDS) {
+				throw new DomainException('closed', 'This survey has closed.', 410);
+			}
+			return;
 		}
+		// Edge 6/42: a ballot already in flight when the lifecycle close wins
+		// may commit for fifteen minutes. New renders are blocked by the closed
+		// status, so this grace cannot be used to start a fresh ballot normally.
+		if ($survey->getStatus() === 'closed') {
+			$closeInstant = $survey->getClosedAt() ?? $survey->getClosesAt();
+			if ($closeInstant !== null
+				&& $now->getTimestamp() - $closeInstant->getTimestamp() <= self::CLOSE_GRACE_SECONDS) {
+				return;
+			}
+		}
+		throw new DomainException('closed', 'This survey is not accepting responses.', 410);
 	}
 
 	/**

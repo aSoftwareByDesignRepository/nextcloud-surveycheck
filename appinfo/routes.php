@@ -180,6 +180,8 @@ return [
 			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}']],
 		['name' => 'public#suggest', 'url' => '/s/{token}/suggest', 'verb' => 'POST',
 			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}']],
+		['name' => 'public#suggestInvitation', 'url' => '/i/{token}/suggest', 'verb' => 'POST',
+			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}']],
 		['name' => 'public#voteOneTap', 'url' => '/v/{token}/{optionId}', 'verb' => 'GET',
 			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}', 'optionId' => '[A-Za-z0-9_-]{1,128}']],
 		['name' => 'public#unsubscribe', 'url' => '/u/{token}', 'verb' => 'GET',

@@ -148,16 +148,23 @@ final class BallotLifecycleTest extends TestCase
 		}
 	}
 
-	public function testCloseMidDraftRejectsStaleSurveyAndStoresNoAnswers(): void
+	public function testCloseMidDraftIsHonoredInsideGraceThenRejectedAfterward(): void
 	{
 		self::assertSame(1, $this->container->get(SurveyMapper::class)->transitionStatus((int)$this->survey->getId(), ['open'], 'closed'));
+		$this->submit(new SubmissionContext(openLinkKey: 'a:open-grace', shareLinkId: 1, credentialHash: 'link-grace'), 8, 'grace');
+		self::assertSame(1, $this->container->get(ResponseMapper::class)->countCurrentForSurvey((int)$this->survey->getId()));
+
+		$surveys = $this->container->get(SurveyMapper::class);
+		$closed = $surveys->find((int)$this->survey->getId());
+		$closed->setClosedAt(new \DateTime('-16 minutes', new \DateTimeZone('UTC')));
+		$surveys->update($closed);
 		try {
-			$this->submit(new SubmissionContext(openLinkKey: 'a:open', shareLinkId: 1, credentialHash: 'link'), 8, 'closed');
-			self::fail('A stale open survey must not bypass a committed close.');
+			$this->submit(new SubmissionContext(openLinkKey: 'a:open-late', shareLinkId: 1, credentialHash: 'link-late'), 8, 'late');
+			self::fail('A ballot outside the close grace must not commit.');
 		} catch (DomainException $error) {
 			self::assertSame('closed', $error->errorCode);
 		}
-		self::assertSame(0, $this->container->get(ResponseMapper::class)->countCurrentForSurvey((int)$this->survey->getId()));
+		self::assertSame(1, $this->container->get(ResponseMapper::class)->countCurrentForSurvey((int)$this->survey->getId()));
 	}
 
 	public function testUS040OnlyCurrentAnswersReachTheAggregationFloor(): void
@@ -180,14 +187,10 @@ final class BallotLifecycleTest extends TestCase
 		$fresh = $this->container->get(SurveyMapper::class)->find((int)$this->survey->getId());
 		self::assertSame('closed', $fresh->getStatus());
 		self::assertSame(1, $fresh->getResponseCount());
-		try {
-			$this->submit(new SubmissionContext(openLinkKey: 'a:quorum-second', shareLinkId: 1,
-				credentialHash: 'quorum-link'), 10, 'quorum-second');
-			self::fail('The next ballot must observe the committed quorum close.');
-		} catch (DomainException $error) {
-			self::assertSame('closed', $error->errorCode);
-		}
-		self::assertSame(1, $this->container->get(ResponseMapper::class)->countCurrentForSurvey((int)$this->survey->getId()));
+		// Edge 42: an in-flight ballot inside the documented grace still commits.
+		$this->submit(new SubmissionContext(openLinkKey: 'a:quorum-second', shareLinkId: 1,
+			credentialHash: 'quorum-link-second'), 10, 'quorum-second');
+		self::assertSame(2, $this->container->get(ResponseMapper::class)->countCurrentForSurvey((int)$this->survey->getId()));
 	}
 
 	public function testCorruptAndDuplicateRowsCannotExposeFourRespondentsAsFive(): void

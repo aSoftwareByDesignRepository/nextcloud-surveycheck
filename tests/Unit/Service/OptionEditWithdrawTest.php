@@ -34,7 +34,10 @@ final class OptionEditWithdrawTest extends TestCase
 		$sanitize = $this->createMock(SanitizeService::class);
 		$sanitize->method('suggestionText')->willReturnCallback(
 			static fn(string $text, int $max): string => trim(mb_substr($text, 0, $max)));
-		$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class), $answers);
+		$db = $this->createMock(\OCP\IDBConnection::class);
+		$surveys = $this->createMock(\OCA\SurveyCheck\Db\SurveyMapper::class);
+		$surveys->method('findForUpdate')->willReturn(self::survey());
+		$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class), $answers, $db, $surveys, $this->createMock(\OCA\SurveyCheck\Db\QuestionMapper::class));
 		return [$svc, $options];
 	}
 
@@ -89,7 +92,10 @@ final class OptionEditWithdrawTest extends TestCase
 			$this->createMock(SvcOptionMapper::class),
 			$this->createMock(SanitizeService::class),
 			$this->createMock(AuditService::class),
-			null);
+			null,
+			$this->createMock(\OCP\IDBConnection::class),
+			$this->createMock(\OCA\SurveyCheck\Db\SurveyMapper::class),
+			$this->createMock(\OCA\SurveyCheck\Db\QuestionMapper::class));
 		self::assertSame(PHP_INT_MAX, $svc->votesCast(9, 42));
 	}
 

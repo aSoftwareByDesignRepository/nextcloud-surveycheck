@@ -235,16 +235,51 @@ class PublicController extends Controller
 			$this->formTokens->consume($this->param('form_token'), FormTokenService::KIND_SUGGEST, $this->credential($link));
 			$questionId = (int)$this->param('question_id');
 			$question = $this->questions->find($questionId);
-			if ($question === null || $question->getSurveyId() !== (int)$survey->getId()) {
+			if ($question === null || $question->getSurveyId() !== (int)$survey->getId()
+				|| !in_array($question->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
 				throw ValidationException::notFound();
 			}
 			$cfg = json_decode((string)$question->getPayloadJson(), true) ?: [];
 			$this->options->suggest(
 				$question, $survey, (array)($cfg['suggest'] ?? []),
-				$this->param('text'), /* openSurface */ true, null);
+				$this->param('text'), /* openSurface */ true, null,
+				$this->suggestionDate($question));
 			return $this->thanksPage($survey, false);
 		} catch (DomainException $e) {
 			return $this->submitError($e, 'link');
+		} catch (ValidationException) {
+			return $this->notFound();
+		}
+	}
+
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function suggestInvitation(string $token): TemplateResponse
+	{
+		try {
+			$this->rate->check($this->ip(), RateLimitService::KIND_SUGGEST);
+			[$inv, $survey] = $this->resolveInvitation($token);
+			$this->honeypot();
+			$tokenHash = $this->tokens->hash($token);
+			$this->formTokens->consume($this->param('form_token'), FormTokenService::KIND_SUGGEST, $tokenHash);
+			$questionId = (int)$this->param('question_id');
+			$question = $this->questions->find($questionId);
+			if ($question === null || $question->getSurveyId() !== (int)$survey->getId()
+				|| !in_array($question->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
+				throw ValidationException::notFound();
+			}
+			$respondentKey = $this->participation->respondentKey($survey, 'em', $inv->getEmailNorm());
+			$participation = $this->participation->findInvitationParticipation(
+				(int)$survey->getId(), (int)$inv->getId(), $respondentKey, $inv->getEmailNorm());
+			$cfg = json_decode((string)$question->getPayloadJson(), true) ?: [];
+			$this->options->suggest(
+				$question, $survey, (array)($cfg['suggest'] ?? []),
+				$this->param('text'), /* openSurface */ false,
+				$participation !== null ? (int)$participation->getId() : null,
+				$this->suggestionDate($question), 'invited');
+			return $this->thanksPage($survey, false);
+		} catch (DomainException $e) {
+			return $this->submitError($e, 'invite');
 		} catch (ValidationException) {
 			return $this->notFound();
 		}
@@ -343,7 +378,8 @@ class PublicController extends Controller
 			throw ValidationException::notFound();
 		}
 		$survey = $this->surveys->find($link->getSurveyId());
-		if ($survey === null || !in_array($survey->getStatus(), ['open'], true)) {
+		if ($survey === null || !in_array($survey->getStatus(), ['open'], true)
+			|| ($survey->getClosesAt() !== null && $survey->getClosesAt() <= $now)) {
 			throw ValidationException::notFound();
 		}
 		return [$link, $survey];
@@ -364,7 +400,8 @@ class PublicController extends Controller
 		}
 		$survey = $this->surveys->find($inv->getSurveyId());
 		if ($survey === null || !in_array($survey->getStatus(), ['open', 'closed'], true)
-			|| ($survey->getStatus() !== 'open' && $inv->getStatus() !== 'answered')) {
+			|| ($survey->getStatus() !== 'open' && $inv->getStatus() !== 'answered')
+			|| ($survey->getStatus() === 'open' && $survey->getClosesAt() !== null && $survey->getClosesAt() <= $now)) {
 			throw ValidationException::notFound();
 		}
 		return [$inv, $survey];
@@ -386,7 +423,8 @@ class PublicController extends Controller
 			throw ValidationException::notFound();
 		}
 		$survey = $this->surveys->find($link->getSurveyId());
-		if ($survey === null || $survey->getStatus() !== 'open') {
+		if ($survey === null || $survey->getStatus() !== 'open'
+			|| ($survey->getClosesAt() !== null && $survey->getClosesAt() <= $now)) {
 			throw ValidationException::notFound();
 		}
 		return $survey;
@@ -494,13 +532,29 @@ class PublicController extends Controller
 			'submit_url' => $token !== null ? $this->urlGenerator->linkToRoute(
 				'surveycheck.public.' . ($channel === 'invite' ? 'submitInvitation' : 'submitLink'),
 				['token' => $token]) : '',
-			'suggest_url' => $token !== null && $channel === 'link' ? $this->urlGenerator->linkToRoute(
-				'surveycheck.public.suggest', ['token' => $token]) : '',
+			'suggest_url' => $token !== null && in_array($channel, ['link', 'invite'], true)
+				? $this->urlGenerator->linkToRoute(
+					$channel === 'link' ? 'surveycheck.public.suggest' : 'surveycheck.public.suggestInvitation',
+					['token' => $token])
+				: '',
 			'channel' => $channel,
 			'embed' => $embed,
 			'kiosk' => $kiosk,
 			'needs_amend_key' => $needsAmendKey,
 		], $survey, $frameAncestors);
+	}
+
+	private function suggestionDate(\OCA\SurveyCheck\Db\Question $question): ?\DateTime
+	{
+		$raw = trim($this->param('date'));
+		if ($raw === '') {
+			return null;
+		}
+		$date = \DateTime::createFromFormat('!Y-m-d', $raw, new \DateTimeZone('UTC'));
+		if ($date === false || $date->format('Y-m-d') !== $raw) {
+			throw ValidationException::field('date', 'date_invalid');
+		}
+		return $date;
 	}
 
 	private function infoHtml(string $payloadJson): string

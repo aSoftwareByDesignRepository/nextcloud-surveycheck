@@ -74,6 +74,7 @@ SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen 
 		<database>pgsql</database>
 	</dependencies>
 	<background-jobs>
+		<job>OCA\SurveyCheck\BackgroundJob\CloseJob</job>
 		<job>OCA\SurveyCheck\BackgroundJob\OutboxJob</job>
 		<job>OCA\SurveyCheck\BackgroundJob\ReminderJob</job>
 		<job>OCA\SurveyCheck\BackgroundJob\ScheduledSendJob</job>

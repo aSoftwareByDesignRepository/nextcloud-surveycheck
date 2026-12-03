@@ -59,6 +59,7 @@ class ParticipationService
 		private readonly OutboxService $outbox,
 		private readonly \OCP\IDBConnection $db,
 		private readonly \OCP\IConfig $config,
+		private readonly ConfigService $appConfig,
 		private readonly ?NotifyService $notify = null,
 	) {
 	}
@@ -326,6 +327,9 @@ class ParticipationService
 		string $baseUrl,
 		bool $send = false,
 	): array {
+		if (!$this->appConfig->getBool('external_invites')) {
+			throw new DomainException('feature_disabled', 'External invitations are disabled on this instance.', 403);
+		}
 		$now = new \DateTime('now', new \DateTimeZone('UTC'));
 		$created = 0;
 		$deduped = 0;
@@ -435,6 +439,9 @@ class ParticipationService
 		bool $kiosk,
 		string $actorUid,
 	): array {
+		if (!$this->appConfig->getBool('public_links')) {
+			throw new DomainException('feature_disabled', 'Public links are disabled on this instance.', 403);
+		}
 		$raw = $this->tokens->generate();
 		$link = new ShareLink();
 		$link->setSurveyId((int)$survey->getId());
@@ -493,7 +500,7 @@ class ParticipationService
 	 * then by canonical and legacy keys. Legacy plaintext/`i:` shapes are
 	 * probes only; new writes always use respondentKey().
 	 */
-	private function findInvitationParticipation(int $surveyId, ?int $invitationId, string $canonicalKey, string $emailNorm): ?Participation
+	public function findInvitationParticipation(int $surveyId, ?int $invitationId, string $canonicalKey, string $emailNorm): ?Participation
 	{
 		if ($invitationId !== null) {
 			$byRef = $this->participations->findByRef($surveyId, 'invite', $invitationId);

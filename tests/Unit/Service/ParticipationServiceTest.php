@@ -12,6 +12,7 @@ use OCA\SurveyCheck\Db\ShareLinkMapper;
 use OCA\SurveyCheck\Db\Survey;
 use OCA\SurveyCheck\Service\AuditService;
 use OCA\SurveyCheck\Service\CircleService;
+use OCA\SurveyCheck\Service\ConfigService;
 use OCA\SurveyCheck\Service\OutboxService;
 use OCA\SurveyCheck\Service\OptOutService;
 use OCA\SurveyCheck\Service\ParticipationService;
@@ -52,11 +53,18 @@ final class ParticipationServiceTest extends TestCase
 		$m['outbox'] = $overrides['outbox'] ?? $this->createMock(OutboxService::class);
 		$m['db'] = $overrides['db'] ?? $this->createMock(IDBConnection::class);
 		$m['config'] = $overrides['config'] ?? $this->config();
+		if (isset($overrides['appConfig'])) {
+			$m['appConfig'] = $overrides['appConfig'];
+		} else {
+			$appConfig = $this->createMock(ConfigService::class);
+			$appConfig->method('getBool')->willReturn(true);
+			$m['appConfig'] = $appConfig;
+		}
 		$this->mocks = $m;
 		return new ParticipationService(
 			$m['participations'], $m['assignments'], $m['invitations'], $m['shareLinks'],
 			$m['userManager'], $m['groupManager'], $m['circles'], $m['roles'], $m['tokens'], $m['sanitize'],
-			$m['optOut'], $m['audit'], $m['outbox'], $m['db'], $m['config'], null,
+			$m['optOut'], $m['audit'], $m['outbox'], $m['db'], $m['config'], $m['appConfig'], null,
 		);
 	}
 
@@ -180,6 +188,28 @@ final class ParticipationServiceTest extends TestCase
 			->createInvitations($this->survey(), [['email' => 'a@x.de']], null, 'full', 'owner', 'https://b', true);
 		self::assertSame(1, $result['created']);
 		self::assertSame(['https://b/i/raw-token-abc'], $result['links']);
+	}
+
+	public function testInvitationsAreRefusedWhenInstanceToggleIsOff(): void
+	{
+		$appConfig = $this->createMock(ConfigService::class);
+		$appConfig->method('getBool')->with('external_invites')->willReturn(false);
+		$invitations = $this->createMock(InvitationMapper::class);
+		$invitations->expects(self::never())->method('insert');
+		$this->expectException(\OCA\SurveyCheck\Exception\DomainException::class);
+		$this->service(['appConfig' => $appConfig, 'invitations' => $invitations])->createInvitations(
+			$this->survey(), [['email' => 'a@x.de']], null, 'full', 'owner', 'https://b');
+	}
+
+	public function testShareLinksAreRefusedWhenInstanceToggleIsOff(): void
+	{
+		$appConfig = $this->createMock(ConfigService::class);
+		$appConfig->method('getBool')->with('public_links')->willReturn(false);
+		$shareLinks = $this->createMock(ShareLinkMapper::class);
+		$shareLinks->expects(self::never())->method('insert');
+		$this->expectException(\OCA\SurveyCheck\Exception\DomainException::class);
+		$this->service(['appConfig' => $appConfig, 'shareLinks' => $shareLinks])->createShareLink(
+			$this->survey(), null, null, [], false, 'owner');
 	}
 
 	// ---- createAssignments: group-overlap dedupe ---------------------------

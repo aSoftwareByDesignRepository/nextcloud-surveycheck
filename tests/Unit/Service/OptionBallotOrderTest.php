@@ -26,7 +26,7 @@ final class OptionBallotOrderTest extends TestCase
 		$sanitize = $this->createMock(SanitizeService::class);
 		$sanitize->method('suggestionText')->willReturnCallback(
 			static fn(string $text): string => trim($text));
-		$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class));
+		$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class), null, $this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\SurveyCheck\Db\SurveyMapper::class), $this->createMock(\OCA\SurveyCheck\Db\QuestionMapper::class));
 		return [$svc, $options];
 	}
 
@@ -115,7 +115,7 @@ final class OptionBallotOrderTest extends TestCase
 				});
 			$sanitize = $this->createMock(SanitizeService::class);
 			$sanitize->method('suggestionText')->willReturnArgument(0);
-			$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class));
+			$svc = new OptionService($options, $sanitize, $this->createMock(AuditService::class), null, $this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\SurveyCheck\Db\SurveyMapper::class), $this->createMock(\OCA\SurveyCheck\Db\QuestionMapper::class));
 			$q = self::question();
 			$q->setPayloadJson((string)json_encode(['suggest' => ['pin_seed' => $pinSeeds]]));
 

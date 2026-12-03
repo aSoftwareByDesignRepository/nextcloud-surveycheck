@@ -89,6 +89,23 @@ class AnswerMapper extends QBMapper
 	}
 
 	/**
+	 * Answer entities for one question across ALL responses, including
+	 * superseded history. Suggestion merges intentionally re-key historical
+	 * ballots inside the survey write lock so aggregation and audit views never
+	 * strand votes on a merged duplicate.
+	 *
+	 * @return list<Answer>
+	 */
+	public function listAllForQuestion(int $questionId): array
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('question_id', $qb->createNamedParameter($questionId, IQueryBuilder::PARAM_INT)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/**
 	 * Raw stored answer values for one question across ALL responses
 	 * (including superseded ones). Used by the suggestion edit/withdraw
 	 * gate: a vote cast even once — even on a since-amended response —

@@ -48,6 +48,7 @@ final class SurveyServiceFindVisibleTest extends TestCase
 			$this->createMock(\OCA\SurveyCheck\Db\ThemeMapper::class),
 			$this->createMock(\OCA\SurveyCheck\Db\ParticipationMapper::class),
 			$this->createMock(\OCA\SurveyCheck\Service\NotifyService::class),
+			$this->createMock(\OCA\SurveyCheck\Service\ConfigService::class),
 		);
 	}
 

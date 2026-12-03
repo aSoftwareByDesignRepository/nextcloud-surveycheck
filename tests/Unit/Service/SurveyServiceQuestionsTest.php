@@ -35,6 +35,7 @@ class SurveyServiceQuestionsTest extends TestCase
 	private \OCA\SurveyCheck\Db\ThemeMapper&MockObject $themes;
 	private SurveyService $svc;
 	private SurveyMapper&MockObject $surveys;
+	private \OCA\SurveyCheck\Service\ConfigService&MockObject $config;
 	private ?Survey $currentSurvey = null;
 
 	protected function setUp(): void
@@ -43,6 +44,8 @@ class SurveyServiceQuestionsTest extends TestCase
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->surveys = $this->createMock(SurveyMapper::class);
 		$this->surveys->method('findForUpdate')->willReturnCallback(fn(): ?Survey => $this->currentSurvey);
+		$this->config = $this->createMock(\OCA\SurveyCheck\Service\ConfigService::class);
+		$this->config->method('getBool')->willReturn(true);
 		$this->svc = new SurveyService(
 			$this->surveys,
 			$this->questions,
@@ -57,6 +60,7 @@ class SurveyServiceQuestionsTest extends TestCase
 			$this->themes = $this->createMock(\OCA\SurveyCheck\Db\ThemeMapper::class),
 			$this->createMock(\OCA\SurveyCheck\Db\ParticipationMapper::class),
 			$this->createMock(\OCA\SurveyCheck\Service\NotifyService::class),
+			$this->config,
 		);
 	}
 
@@ -65,6 +69,7 @@ class SurveyServiceQuestionsTest extends TestCase
 		$s = new Survey();
 		$s->setId(7);
 		$s->setStatus('draft');
+		$s->setTier('confidential');
 		$s->setResponseCount(0);
 		$this->currentSurvey = $s;
 		return $s;
@@ -194,7 +199,7 @@ class SurveyServiceQuestionsTest extends TestCase
 			$this->createMock(RoleService::class), $this->db,
 			$this->createMock(\OCA\SurveyCheck\Service\OptionService::class),
 			$this->createMock(\OCA\SurveyCheck\Db\SvcOptionMapper::class),
-			$this->themes, $parts, $notify);
+			$this->themes, $parts, $notify, $this->config);
 
 		// silent widen → refused (NN-07 "never silently", §3.2b re-announcement)
 		try {
@@ -217,6 +222,40 @@ class SurveyServiceQuestionsTest extends TestCase
 			$this->fail('expected DomainException');
 		} catch (\OCA\SurveyCheck\Exception\DomainException $e) {
 			$this->assertSame('immutable_after_responses', $e->errorCode);
+		}
+	}
+
+	public function testIdentifiedTierIsRefusedWhenInstanceModeIsDisabled(): void
+	{
+		$config = $this->createMock(\OCA\SurveyCheck\Service\ConfigService::class);
+		$config->method('getBool')->with('identified_mode')->willReturn(false);
+		$svc = new SurveyService(
+			$this->surveys, $this->questions,
+			$this->createMock(AclService::class), $this->createMock(AuditService::class),
+			new SanitizeService(), new QuestionTypeRegistry(new SanitizeService()),
+			$this->createMock(RoleService::class), $this->db,
+			$this->createMock(\OCA\SurveyCheck\Service\OptionService::class),
+			$this->createMock(\OCA\SurveyCheck\Db\SvcOptionMapper::class),
+			$this->themes,
+			$this->createMock(\OCA\SurveyCheck\Db\ParticipationMapper::class),
+			$this->createMock(\OCA\SurveyCheck\Service\NotifyService::class), $config);
+
+		$survey = $this->draftSurvey();
+		try {
+			$svc->update($survey, ['tier' => 'identified'], 'owner');
+			self::fail('identified tier must be refused when disabled');
+		} catch (ValidationException $e) {
+			self::assertSame('identified_mode_disabled', $e->getErrorCode());
+			self::assertSame(['tier' => 'identified_mode_disabled'], $e->getFields());
+		}
+
+		$survey->setTier('identified');
+		$this->questions->method('countForSurvey')->willReturn(1);
+		try {
+			$svc->publish($survey, 'owner');
+			self::fail('publishing an identified survey must be refused when disabled');
+		} catch (ValidationException $e) {
+			self::assertSame('identified_mode_disabled', $e->getErrorCode());
 		}
 	}
 

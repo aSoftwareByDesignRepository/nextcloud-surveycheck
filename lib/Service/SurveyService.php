@@ -51,6 +51,7 @@ class SurveyService
 		private readonly \OCA\SurveyCheck\Db\ThemeMapper $themes,
 		private readonly \OCA\SurveyCheck\Db\ParticipationMapper $participations,
 		private readonly NotifyService $notify,
+		private readonly ConfigService $config,
 	) {
 	}
 
@@ -323,6 +324,9 @@ class SurveyService
 		if (!in_array($t, self::TIERS, true)) {
 			throw ValidationException::field('tier', 'tier_invalid');
 		}
+		if ($t === 'identified' && !$this->config->getBool('identified_mode')) {
+			throw ValidationException::field('tier', 'identified_mode_disabled');
+		}
 		// Relaxation is refused pre-responses too unless still draft —
 		// direction check lives here so callers can't relax silently.
 		return $t;
@@ -383,6 +387,9 @@ class SurveyService
 			}
 			if ($this->questions->countForSurvey((int)$fresh->getId()) === 0) {
 				throw ValidationException::field('questions', 'questions_required');
+			}
+			if ($fresh->getTier() === 'identified' && !$this->config->getBool('identified_mode')) {
+				throw ValidationException::field('tier', 'identified_mode_disabled');
 			}
 		// NN-11: any live open link forces pre-moderation on suggestion
 		// questions — check at publish AND at link creation.

@@ -113,6 +113,19 @@ class SvcOptionMapper extends QBMapper
 		return $qb->executeStatement();
 	}
 
+	/** CAS transition to merged, persisting the surviving canonical target. */
+	public function transitionMerged(int $id, string $from, int $targetId): int
+	{
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('status', $qb->createNamedParameter('merged'))
+			->set('merged_into_option_id', $qb->createNamedParameter($targetId, IQueryBuilder::PARAM_INT))
+			->set('updated_at', $qb->createNamedParameter((new \DateTime('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($from)));
+		return $qb->executeStatement();
+	}
+
 	/** CAS state transition — a racing moderator sees the outcome honestly. */
 	public function transitionStatus(int $id, string $from, string $to): int
 	{

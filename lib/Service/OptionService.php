@@ -11,9 +11,12 @@ namespace OCA\SurveyCheck\Service;
 
 use OCA\SurveyCheck\Db\AnswerMapper;
 use OCA\SurveyCheck\Db\Question;
+use OCA\SurveyCheck\Db\QuestionMapper;
 use OCA\SurveyCheck\Db\Survey;
+use OCA\SurveyCheck\Db\SurveyMapper;
 use OCA\SurveyCheck\Db\SvcOption;
 use OCA\SurveyCheck\Db\SvcOptionMapper;
+use OCP\IDBConnection;
 use OCA\SurveyCheck\Exception\DomainException;
 use OCA\SurveyCheck\Exception\ValidationException;
 
@@ -38,7 +41,10 @@ class OptionService
 		private readonly SvcOptionMapper $options,
 		private readonly SanitizeService $sanitize,
 		private readonly AuditService $audit,
-		private readonly ?AnswerMapper $answers = null,
+		private readonly ?AnswerMapper $answers,
+		private readonly IDBConnection $db,
+		private readonly SurveyMapper $surveys,
+		private readonly QuestionMapper $questions,
 	) {
 	}
 
@@ -86,6 +92,9 @@ class OptionService
 		$text = $this->sanitize->suggestionText($rawText, $maxLen);
 		if ($text === '') {
 			throw ValidationException::field('suggestion', 'required');
+		}
+		if ($question->getType() === 'suggest_schedule' && $dateValue === null) {
+			throw ValidationException::field('date', 'required');
 		}
 		// 'who' gate: internal = signed-in NC users only, invited = invitation
 		// holders plus internal users, open = every respondent class. The
@@ -251,10 +260,8 @@ class OptionService
 	 * merge/copy path explained (AC-2, edge 27). The row is never deleted
 	 * and votes are never rewritten — history stays interpretable.
 	 *
-	 * Race ceiling: the vote count and the CAS update are not one
-	 * transaction; a vote landing in the microsecond window could attach
-	 * to the new text. The window is one statement wide and the failure
-	 * direction is cosmetic, not data loss — documented, accepted.
+	 * The vote scan and CAS update run inside the survey write lock used by
+	 * submissions, so a concurrent ballot cannot slip between them.
 	 *
 	 * @throws DomainException|ValidationException
 	 */
@@ -272,12 +279,22 @@ class OptionService
 		if ($text === '') {
 			throw ValidationException::field('text', 'required');
 		}
-		if ($option->getStatus() === 'approved' && $this->votesCast((int)$question->getId(), (int)$option->getId()) > 0) {
-			throw new DomainException('suggestion_locked',
-				'Votes have already been cast on this suggestion, so its text is part of the response history. Withdraw it and add a corrected copy, or ask a moderator to merge it.', 409);
-		}
-		if ($this->options->updateTextCas((int)$option->getId(), $option->getStatus(), $text) !== 1) {
-			throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+		$this->db->beginTransaction();
+		try {
+			if ($this->surveys->findForUpdate((int)$survey->getId()) === null) {
+				throw ValidationException::notFound();
+			}
+			if ($option->getStatus() === 'approved' && $this->votesCast((int)$question->getId(), (int)$option->getId()) > 0) {
+				throw new DomainException('suggestion_locked',
+					'Votes have already been cast on this suggestion, so its text is part of the response history. Withdraw it and add a corrected copy, or ask a moderator to merge it.', 409);
+			}
+			if ($this->options->updateTextCas((int)$option->getId(), $option->getStatus(), $text) !== 1) {
+				throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+			}
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
 		}
 		$option->setText($text);
 		$this->audit->record('option.edit', $actorUid, (int)$survey->getId(),
@@ -306,33 +323,132 @@ class OptionService
 		if (!in_array($option->getStatus(), ['pending', 'approved'], true)) {
 			throw new DomainException('state_conflict', 'This suggestion is already withdrawn or moderated.', 409);
 		}
-		if ($option->getStatus() === 'approved' && $this->votesCast($option->getQuestionId(), (int)$option->getId()) > 0) {
-			throw new DomainException('suggestion_locked',
-				'Votes have already been cast on this suggestion. Ask a moderator to remove or merge it instead — withdrawing would hide live votes.', 409);
-		}
-		if ($this->options->transitionStatus((int)$option->getId(), $option->getStatus(), 'withdrawn') !== 1) {
-			throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+		$this->db->beginTransaction();
+		try {
+			if ($this->surveys->findForUpdate((int)$survey->getId()) === null) {
+				throw ValidationException::notFound();
+			}
+			if ($option->getStatus() === 'approved' && $this->votesCast($option->getQuestionId(), (int)$option->getId()) > 0) {
+				throw new DomainException('suggestion_locked',
+					'Votes have already been cast on this suggestion. Ask a moderator to remove or merge it instead — withdrawing would hide live votes.', 409);
+			}
+			if ($this->options->transitionStatus((int)$option->getId(), $option->getStatus(), 'withdrawn') !== 1) {
+				throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
+			}
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
 		}
 		$this->audit->record('option.withdraw', $actorUid, (int)$survey->getId(),
 			['option_id' => (int)$option->getId(), 'from' => $option->getStatus()]);
 	}
 
 	/**
-	 * Merge into the surviving option: carry votes by rewriting answer
-	 * references, then mark this option merged (§10.8 — votes reference
-	 * option ids, so carryover is possible without touching history).
+	 * Merge into the surviving option. The survey row is locked first — the
+	 * same lock submissions take — so a ballot cannot validate the duplicate
+	 * just before the merge and write it just after the re-key scan. Existing
+	 * choice ballots are retargeted and deduplicated; schedule ballots carry
+	 * the source vote only when the respondent has no target vote yet (the
+	 * canonical target wins collisions, preserving one vote per respondent).
 	 */
 	private function merge(SvcOption $option, ?int $mergeIntoId, \DateTime $now): void
 	{
 		if ($mergeIntoId === null) {
 			throw ValidationException::field('merge_into', 'required');
 		}
-		$target = $this->options->find($mergeIntoId);
-		if ($target === null || $target->getQuestionId() !== $option->getQuestionId()
-			|| $target->getStatus() !== 'approved') {
+		if ($mergeIntoId === (int)$option->getId()) {
 			throw ValidationException::field('merge_into', 'invalid_target');
 		}
+		$question = $this->questions->find((int)$option->getQuestionId());
+		if ($question === null) {
+			throw ValidationException::notFound();
+		}
+
+		$this->db->beginTransaction();
+		try {
+			// SubmissionService serializes ballot writes on this row. Taking the
+			// same lock here closes the merge/submission race instead of narrowing it.
+			if ($this->surveys->findForUpdate((int)$question->getSurveyId()) === null) {
+				throw ValidationException::notFound();
+			}
+			$target = $this->options->find($mergeIntoId);
+			if ($target === null || $target->getQuestionId() !== $option->getQuestionId()
+				|| $target->getStatus() !== 'approved') {
+				throw ValidationException::field('merge_into', 'invalid_target');
+			}
+			if (!in_array($option->getStatus(), ['pending', 'approved'], true)) {
+				throw new DomainException('state_conflict', 'The option state changed — reload and retry.', 409);
+			}
+			if ($this->options->transitionMerged((int)$option->getId(), $option->getStatus(), $mergeIntoId) !== 1) {
+				throw new DomainException('state_conflict', 'The option state changed — reload and retry.', 409);
+			}
+			$this->carryVotes((int)$option->getQuestionId(), (int)$option->getId(), $mergeIntoId);
+			$this->db->commit();
+		} catch (\Throwable $e) {
+			$this->db->rollBack();
+			throw $e;
+		}
+
 		$option->setMergedIntoOptionId($mergeIntoId);
-		$this->transition($option, 'merged', $now);
+		$option->setStatus('merged');
+		$option->setUpdatedAt($now);
+	}
+
+	/**
+	 * Re-key stored votes from a merged duplicate to its surviving target.
+	 * Runs inside the survey write lock; both current and superseded answer
+	 * rows are rewritten because aggregates and history must describe the
+	 * same canonical option. Returns the number of answer rows changed.
+	 */
+	private function carryVotes(int $questionId, int $sourceId, int $targetId): int
+	{
+		if ($this->answers === null) {
+			throw new DomainException('state_conflict', 'Vote carryover is unavailable.', 409);
+		}
+		$source = (string)$sourceId;
+		$target = (string)$targetId;
+		$changedRows = 0;
+		foreach ($this->answers->listAllForQuestion($questionId) as $answer) {
+			$value = json_decode($answer->getValueJson(), true);
+			if (!is_array($value)) {
+				continue;
+			}
+			$changed = false;
+
+			if (isset($value['option_ids']) && is_array($value['option_ids'])) {
+				$ids = [];
+				$seen = [];
+				foreach ($value['option_ids'] as $id) {
+					$id = (string)$id;
+					if ($id === $source) {
+						$id = $target;
+						$changed = true;
+					}
+					if (!isset($seen[$id])) {
+						$seen[$id] = true;
+						$ids[] = $id;
+					}
+				}
+				if ($changed) {
+					$value['option_ids'] = $ids;
+				}
+			}
+
+			if (isset($value['votes']) && is_array($value['votes'])
+				&& array_key_exists($source, $value['votes'])) {
+				if (!array_key_exists($target, $value['votes'])) {
+					$value['votes'][$target] = $value['votes'][$source];
+				}
+				unset($value['votes'][$source]);
+				$changed = true;
+			}
+
+			if ($changed) {
+				$this->answers->updateValue((int)$answer->getId(), (string)json_encode($value));
+				$changedRows++;
+			}
+		}
+		return $changedRows;
 	}
 }

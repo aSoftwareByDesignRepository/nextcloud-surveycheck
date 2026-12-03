@@ -86,6 +86,12 @@ $req = $l->t('(required)');
 				<div class="svc-suggest__row">
 					<input type="text" id="svc-suggest-t-<?php p((int)$q['id']); ?>" name="text"
 						maxlength="<?php p((int)(((array)$q['payload'])['suggest']['max_len'] ?? 120)); ?>" required>
+					<?php if ((string)$q['type'] === 'suggest_schedule'): ?>
+						<label class="svc-suggest__label" for="svc-suggest-d-<?php p((int)$q['id']); ?>">
+							<span class="svc-sr-only"><?php p($l->t('Date')); ?></span>
+							<input type="date" id="svc-suggest-d-<?php p((int)$q['id']); ?>" name="date" required>
+						</label>
+					<?php endif; ?>
 					<button type="submit" class="svc-btn svc-btn--secondary"><?php p($l->t('Send suggestion')); ?></button>
 				</div>
 				<p class="svc-q__help"><?php p($l->t('Suggestions are reviewed before they appear on the ballot.')); ?></p>
