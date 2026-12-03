@@ -36,6 +36,12 @@ final class UninstallRepairFlow
 			if ($class === 'OCA\\Settings\\Controller\\AppSettingsController' && $function === 'uninstallApp') {
 				return true;
 			}
+
+			// occ app:remove disables through AppManager first; the removal intent
+			// is visible only in the outer console command frame.
+			if ($class === 'OC\Core\Command\App\Remove' && $function === 'execute') {
+				return true;
+			}
 		}
 
 		return false;
