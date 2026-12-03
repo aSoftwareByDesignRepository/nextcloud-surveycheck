@@ -283,10 +283,23 @@ final class ResultsServiceTest extends TestCase
 		$options = $this->createMock(SvcOptionMapper::class);
 		$options->method('listForQuestion')->willReturn([$option]);
 
+		$types = $this->createMock(QuestionTypeRegistry::class);
+		$types->method('isAnswered')->willReturn(true);
+		$types->method('aggregate')->willReturn(['counts' => ['20' => $answererCount], 'n' => $answererCount]);
+
 		return new ResultsService($responses, $answers, $questions,
 			$this->createMock(ParticipationMapper::class), $this->createMock(InvitationMapper::class), $options,
-			$this->createMock(QuestionTypeRegistry::class), $this->createMock(AclService::class),
+			$types, $this->createMock(AclService::class),
 			$this->createMock(SurveyMapper::class));
+	}
+
+	public function testResultsExposeBallotVisibleSuggestionOptionLabels(): void
+	{
+		$svc = $this->poolService(5);
+		$survey = new Survey();
+		$survey->setId(1);
+		$result = $svc->resultsFor($survey);
+		self::assertSame(['20' => 'Bowling'], $result['questions'][0]['option_labels']);
 	}
 
 	public function testTrendForResolvesSeriesRootFromParentId(): void

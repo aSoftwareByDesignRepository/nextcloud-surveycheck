@@ -1744,6 +1744,90 @@
 			var mount = document.querySelector('[data-svc-results]');
 			var id = mount.getAttribute('data-svc-survey-id');
 			var demoQuestions = null;
+
+			function aggregateLabel(q, id) {
+				var labels = q.option_labels || {};
+				return labels[String(id)] || String(id);
+			}
+
+			function appendTable(body, headings, rows) {
+				var thead = S.el('thead', {}, [S.el('tr', {}, headings.map(function (h) {
+					return S.el('th', { scope: 'col', text: h });
+				}))]);
+				var tbody = S.el('tbody', {}, rows.map(function (row) {
+					return S.el('tr', {}, row.map(function (cell, i) {
+						return S.el(i === 0 ? 'th' : 'td', i === 0
+							? { scope: 'row', 'data-label': headings[0], text: String(cell) }
+							: { 'data-label': headings[i], text: String(cell) });
+					}));
+				}));
+				body.appendChild(S.el('table', { 'class': 'svc-table svc-table--cards' }, [thead, tbody]));
+			}
+
+			function renderAggregate(q, body) {
+				var a = q.aggregate || {};
+				if (Array.isArray(a.texts)) {
+					body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('%s responses', [a.count || a.texts.length]) }));
+					body.appendChild(S.el('ul', { 'class': 'svc-card-stack' }, a.texts.slice(0, 10).map(function (text) {
+						return S.el('li', { 'class': 'svc-entity-card' }, [S.el('p', { text: text })]);
+					})));
+					return;
+				}
+				if (a.counts && typeof a.counts === 'object') {
+					var rows = Object.keys(a.counts).map(function (id) {
+						return [aggregateLabel(q, id), a.counts[id], ((a.pct || {})[id] !== undefined ? (a.pct[id] + '%') : '–')];
+					});
+					appendTable(body, [t('Answer'), t('Votes'), t('Share')], rows);
+					if (Array.isArray(a.others) && a.others.length) {
+						body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('Other answers: %s', [a.others.length]) }));
+					}
+					return;
+				}
+				if (a.tally && typeof a.tally === 'object') {
+					if (a.winner_option_id) {
+						body.appendChild(S.el('p', { 'class': 'svc-result__winner', text:
+							t('Winner: %s', [aggregateLabel(q, a.winner_option_id)]) }));
+					}
+					appendTable(body, [t('Option'), t('Yes'), t('If needed'), t('No'), t('Score')], Object.keys(a.tally).map(function (id) {
+						var tally = a.tally[id] || {};
+						return [aggregateLabel(q, id), tally.yes || 0, tally.ifneeded || 0, tally.no || 0,
+							(a.scores || {})[id] !== undefined ? a.scores[id] : '–'];
+					}));
+					return;
+				}
+				if (a.matrix && typeof a.matrix === 'object') {
+					appendTable(body, [t('Statement'), t('Mean'), t('Answers')], Object.keys(a.matrix).map(function (rowId) {
+						var row = a.matrix[rowId] || {};
+						var count = 0;
+						Object.values(row.counts || {}).forEach(function (n) { count += n; });
+						return [aggregateLabel(q, rowId), row.mean === null || row.mean === undefined ? '–' : row.mean, count];
+					}));
+					return;
+				}
+				if (a.histogram && typeof a.histogram === 'object') {
+					var summary = [];
+					if (typeof a.n === 'number') { summary.push(t('%s responses', [a.n])); }
+					if (typeof a.mean === 'number') { summary.push(t('mean %s', [a.mean])); }
+					if (typeof a.median === 'number') { summary.push(t('median %s', [a.median])); }
+					if (typeof a.nps === 'number') { summary.push(t('NPS %s', [a.nps])); }
+					if (summary.length) {
+						body.appendChild(S.el('p', { 'class': 'svc-muted', text: summary.join(' · ') }));
+					}
+					appendTable(body, [t('Value'), t('Responses')], Object.keys(a.histogram).map(function (key) {
+						return [key, a.histogram[key]];
+					}));
+					return;
+				}
+				if (typeof a.granted === 'number' && typeof a.count === 'number') {
+					var pct = a.count > 0 ? Math.round(100 * a.granted / a.count) : 0;
+					body.appendChild(S.el('p', { text: t('%s of %s consented (%s%)', [a.granted, a.count, pct]) }));
+					return;
+				}
+				if (typeof a.count === 'number' || typeof a.n === 'number') {
+					body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('%s responses', [a.count || a.n || 0]) }));
+				}
+			}
+
 			function renderResults(r) {
 				var res = r.results || {};
 				var strip = mount.querySelector('[data-svc-turnout]');
@@ -1800,9 +1884,7 @@
 					if (q.suppressed) {
 						body.appendChild(S.el('p', { 'class': 'svc-muted', text: t('Too few responses to show results safely (needs at least 5).') }));
 					} else {
-						Object.keys(q.aggregate || {}).forEach(function (k) {
-							body.appendChild(S.el('p', { text: k + ': ' + JSON.stringify(q.aggregate[k]) }));
-						});
+						renderAggregate(q, body);
 					}
 					list.appendChild(S.el('li', { 'class': 'svc-entity-card' }, [
 						S.el('h3', { text: q.title }), body]));
@@ -1897,7 +1979,7 @@
 								S.el('td', { 'data-label': t('Option'), text: o.date_value ? o.date_value + ' ' + o.text : o.text }),
 								S.el('td', { 'data-label': t('Source'), text: o.source }),
 								S.el('td', { 'data-label': t('Status') }, [S.badge(o.status === 'approved' ? 'success' : (o.status === 'pending' ? 'warning' : 'muted'), o.status)]),
-								S.el('td', { 'data-label': t('Votes'), text: String(o.votes) }),
+								S.el('td', { 'data-label': t('Votes'), text: o.votes === null || o.votes === undefined ? t('protected') : String(o.votes) }),
 								S.el('td', { 'data-label': t('Suggested by'), text: o.suggester || '–' })]);
 						}));
 						card.appendChild(S.el('table', { 'class': 'svc-table svc-table--cards' }, [thead, tbody]));

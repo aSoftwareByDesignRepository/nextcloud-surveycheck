@@ -359,9 +359,37 @@ class ResultsService
 			$perQuestion[(int)$q->getId()] = array_merge(
 				['under_floor' => false, 'type' => $type], $aggregate);
 			$questions[] = ['id' => (int)$q->getId(), 'title' => $q->getTitle(),
-				'type' => $type, 'suppressed' => false, 'aggregate' => $aggregate];
+				'type' => $type, 'suppressed' => false, 'aggregate' => $aggregate,
+				'option_labels' => $this->optionLabels($q, $payload)];
 		}
 		return [$perQuestion, $questions];
+	}
+
+	/**
+	 * Ballot-visible labels for aggregate keys. Static choice types carry
+	 * labels in the payload; dynamic suggestion pools carry them in svc_option.
+	 * They are not response data, so exposing them does not weaken the n≥5 floor.
+	 *
+	 * @return array<string,string>
+	 */
+	private function optionLabels(\OCA\SurveyCheck\Db\Question $question, array $payload): array
+	{
+		$labels = [];
+		foreach (($payload['options'] ?? []) as $option) {
+			if (is_array($option) && isset($option['id'], $option['text'])) {
+				$labels[(string)$option['id']] = (string)$option['text'];
+			}
+		}
+		if (in_array($question->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
+			foreach ($this->options->listForQuestion((int)$question->getId()) as $option) {
+				$label = $option->getDateValue()?->format('Y-m-d') ?? (string)$option->getText();
+				if ($option->getDateValue() !== null && (string)$option->getText() !== '') {
+					$label .= ' — ' . (string)$option->getText();
+				}
+				$labels[(string)$option->getId()] = $label;
+			}
+		}
+		return $labels;
 	}
 
 	/**
