@@ -2841,9 +2841,9 @@
 						dateInput = S.el('input', {
 							'class': 'svc-input', type: 'date',
 							id: 'svc-suggest-date-' + q.id,
-							'aria-label': t('Suggested date (optional)')
+							'aria-label': t('Suggested date'), required: 'required'
 						});
-						fields.push(S.el('label', { 'class': 'svc-label', 'for': dateInput.id, text: t('Suggested date (optional)') }));
+						fields.push(S.el('label', { 'class': 'svc-label', 'for': dateInput.id, text: t('Suggested date') }));
 						fields.push(dateInput);
 					}
 					var err = S.el('p', { 'class': 'svc-field-error', hidden: true });
@@ -2851,6 +2851,144 @@
 						text: cfg.moderation === 'pre'
 							? t('Suggestions are reviewed before they appear on the ballot.')
 							: t('Suggestions appear on the ballot immediately and can be moderated later.') });
+					var ownWrap = S.el('div', { 'class': 'svc-suggest-own', hidden: true });
+
+					function ownStatusBadge(state) {
+						return S.badge(state === 'approved' ? 'success' : 'warn',
+							state === 'approved' ? t('On the ballot') : t('Waiting for review'));
+					}
+
+					function approvedIndex(q, optionId) {
+						return (q.approved_options || []).findIndex(function (o) { return String(o.id) === String(optionId); });
+					}
+
+					function syncApprovedOption(q, option) {
+						q.approved_options = q.approved_options || [];
+						var idx = approvedIndex(q, option.id);
+						if (option.status === 'approved') {
+							if (idx === -1) { q.approved_options.push(option); idx = approvedIndex(q, option.id); }
+							else { q.approved_options[idx] = option; }
+							if (q.type === 'suggest_choice') {
+								var input = form.querySelector('input[name="a_' + q.id + '"][value="' + option.id + '"]');
+								var choice = input && input.closest('label');
+								if (choice) {
+									var label = choice.querySelector('.svc-choice__label');
+									if (label) { label.textContent = option.text || ''; }
+								} else {
+									addChoiceOption(q, option);
+								}
+							} else if (q.type === 'suggest_schedule') {
+								var radio = form.querySelector('input[name="a_' + q.id + '_' + option.id + '"]');
+								var row = radio && radio.closest('tr');
+								if (row) {
+									var head = row.querySelector('th');
+									if (head) { head.firstChild.textContent = option.date || option.text || ''; }
+								} else {
+									addScheduleOption(q, option);
+								}
+							}
+							return;
+						}
+						if (idx !== -1) { q.approved_options.splice(idx, 1); }
+						var picked = q.type === 'suggest_schedule'
+							? form.querySelector('input[name="a_' + q.id + '_' + option.id + '"]')
+							: form.querySelector('input[name="a_' + q.id + '"][value="' + option.id + '"]');
+						var rowOrChoice = picked && picked.closest(q.type === 'suggest_schedule' ? 'tr' : 'label');
+						if (rowOrChoice) { rowOrChoice.remove(); }
+					}
+
+					function openOwnSuggestionEditor(q, own, renderOwnList) {
+						var textId = 'svc-own-edit-text-' + own.id;
+						var dateId = 'svc-own-edit-date-' + own.id;
+						var textInput = S.el('input', {
+							class: 'svc-input', type: 'text', id: textId, name: 'text',
+							maxlength: String(cfg.max_len || 120), required: 'required', value: own.text || ''
+						});
+						var fields = [
+							S.el('label', { class: 'svc-label', 'for': textId, text: t('Suggestion') }),
+							textInput
+						];
+						if (q.type === 'suggest_schedule') {
+							var dateInput = S.el('input', {
+								class: 'svc-input', type: 'date', id: dateId, name: 'date',
+								required: 'required', value: own.date || ''
+							});
+							fields.push(S.el('label', { class: 'svc-label', 'for': dateId, text: t('Suggested date') }));
+							fields.push(dateInput);
+						}
+						S.openDialog({
+							title: t('Edit suggestion'),
+							body: S.el('div', { class: 'svc-field' }, fields),
+							submitLabel: t('Save'),
+							onSubmit: function (fd) {
+								var body = { text: String(fd.get('text') || '').trim() };
+								if (q.type === 'suggest_schedule') { body.date = String(fd.get('date') || ''); }
+								return S.api('/surveys/' + survey.id + '/options/' + own.id, { method: 'PUT', json: body })
+									.then(function (resp) {
+										var updated = resp.option || {};
+										own.text = updated.text || body.text;
+										own.date = updated.date || body.date;
+										own.status = updated.status || own.status;
+										syncApprovedOption(q, {
+											id: own.id, text: own.text, date: own.date,
+											status: own.status, seed: false, pinned: false
+										});
+										renderOwnList();
+										S.toast('success', t('Suggestion updated.'));
+									});
+							}
+						});
+					}
+
+					function renderOwnList() {
+						ownWrap.innerHTML = '';
+						var ownRows = Array.isArray(q.own_suggestions) ? q.own_suggestions.filter(function (o) {
+							return o && (o.status === 'pending' || o.status === 'approved');
+						}) : [];
+						if (!ownRows.length) {
+							ownWrap.hidden = true;
+							return;
+						}
+						ownWrap.hidden = false;
+						ownWrap.appendChild(S.el('h3', { class: 'svc-suggest__h', text: t('Your suggestions') }));
+						var ul = S.el('ul', { class: 'svc-card-stack' });
+						ownRows.forEach(function (own) {
+							var editBtn = S.el('button', { class: 'svc-btn svc-btn--secondary', type: 'button' }, [t('Edit')]);
+							var withdrawBtn = S.el('button', { class: 'svc-btn svc-btn--danger', type: 'button' }, [t('Withdraw')]);
+							editBtn.addEventListener('click', function () {
+								openOwnSuggestionEditor(q, own, renderOwnList);
+							});
+							withdrawBtn.addEventListener('click', function () {
+								S.confirmDialog(t('Withdraw suggestion?'),
+									t('The suggestion is kept for audit history but disappears from the ballot.'))
+									.then(function (ok) {
+										if (!ok) { return; }
+										S.api('/surveys/' + survey.id + '/options/' + own.id + '/withdraw', { method: 'POST' })
+											.then(function () {
+												own.status = 'withdrawn';
+												syncApprovedOption(q, {
+													id: own.id, text: own.text, date: own.date,
+													status: 'withdrawn', seed: false, pinned: false
+												});
+												renderOwnList();
+												S.toast('success', t('Suggestion withdrawn.'));
+											})
+											.catch(fail);
+									});
+							});
+							ul.appendChild(S.el('li', { class: 'svc-entity-card' }, [
+								S.el('div', { class: 'svc-entity-card__main' }, [
+									S.el('div', { class: 'svc-entity-card__title', text: q.type === 'suggest_schedule' ? (own.date || own.text || '') : (own.text || '') }),
+									q.type === 'suggest_schedule' && own.text ? S.el('div', { class: 'svc-muted', text: own.text }) : null,
+									ownStatusBadge(own.status)
+								]),
+								S.el('div', { class: 'svc-entity-card__actions' }, [editBtn, withdrawBtn])
+							]));
+						});
+						ownWrap.appendChild(ul);
+					}
+					renderOwnList();
+
 					var btn = S.el('button', { 'class': 'svc-btn svc-btn--secondary', type: 'button' }, [t('Send suggestion')]);
 					btn.addEventListener('click', function () {
 						var text = input.value.trim();
@@ -2864,6 +3002,14 @@
 							input.focus();
 							return;
 						}
+						if (dateInput && dateInput.value === '') {
+							err.textContent = t('Choose a date for your suggestion.');
+							err.hidden = false;
+							dateInput.setAttribute('aria-invalid', 'true');
+							dateInput.focus();
+							return;
+						}
+						if (dateInput) { dateInput.removeAttribute('aria-invalid'); }
 						btn.disabled = true;
 						btn.setAttribute('aria-busy', 'true');
 						var body = { question_id: q.id, text: text };
@@ -2871,6 +3017,16 @@
 						S.api('/answer/' + pid + '/suggest', { method: 'POST', json: body })
 							.then(function (resp) {
 								var suggestion = resp.suggestion || {};
+								if (survey.tier !== 'anonymous') {
+									q.own_suggestions = q.own_suggestions || [];
+									q.own_suggestions.push({
+										id: suggestion.id,
+										status: suggestion.status,
+										text: suggestion.text,
+										date: suggestion.date
+									});
+									renderOwnList();
+								}
 								input.value = '';
 								if (dateInput) { dateInput.value = ''; }
 								if (suggestion.status === 'approved') {
@@ -2908,6 +3064,7 @@
 					fields.push(err);
 					fields.push(S.el('div', { 'class': 'svc-page-actions' }, [btn]));
 					fields.push(status);
+					fields.push(ownWrap);
 					return S.el('section', { 'class': 'svc-suggest' }, fields);
 				}
 

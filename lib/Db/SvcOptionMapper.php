@@ -102,11 +102,12 @@ class SvcOptionMapper extends QBMapper
 	 * only while the row is still in the expected state, so a racing
 	 * moderation act or withdraw cannot be silently overwritten.
 	 */
-	public function updateTextCas(int $id, string $fromStatus, string $text): int
+	public function updateTextCas(int $id, string $fromStatus, string $text, ?\DateTime $dateValue = null): int
 	{
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->getTableName())
 			->set('text', $qb->createNamedParameter($text))
+			->set('date_value', $qb->createNamedParameter($dateValue?->format('Y-m-d H:i:s')))
 			->set('updated_at', $qb->createNamedParameter((new \DateTime('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s')))
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter($fromStatus)));

@@ -103,7 +103,7 @@ final class OptionEditWithdrawTest extends TestCase
 	{
 		[$svc, $options] = $this->service([]);
 		$options->expects(self::once())->method('updateTextCas')
-			->with(42, 'pending', 'better text')->willReturn(1);
+			->with(42, 'pending', 'better text', null)->willReturn(1);
 		$out = $svc->editOwn(self::option('pending'), self::question(), self::survey(), 'better text', 'uid1');
 		self::assertSame('better text', $out->getText());
 	}
@@ -186,6 +186,43 @@ final class OptionEditWithdrawTest extends TestCase
 		} catch (DomainException $e) {
 			self::assertSame('state_conflict', $e->errorCode);
 		}
+	}
+
+	public function testEditScheduleSuggestionRequiresAndPersistsDate(): void
+	{
+		[$svc, $options] = $this->service([]);
+		$q = self::question();
+		$q->setType('suggest_schedule');
+		$date = new \DateTime('2027-01-15', new \DateTimeZone('UTC'));
+		$options->expects(self::once())->method('updateTextCas')
+			->with(42, 'pending', 'better date label', $date)->willReturn(1);
+		$out = $svc->editOwn(self::option('pending'), $q, self::survey(), 'better date label', 'uid1', $date);
+		self::assertSame('2027-01-15', $out->getDateValue()?->format('Y-m-d'));
+	}
+
+	public function testEditScheduleSuggestionRejectsMissingDate(): void
+	{
+		[$svc] = $this->service([]);
+		$q = self::question();
+		$q->setType('suggest_schedule');
+		$this->expectException(ValidationException::class);
+		$svc->editOwn(self::option('pending'), $q, self::survey(), 'label', 'uid1');
+	}
+
+	public function testListOwnForQuestionReturnsOnlyLiveOwnedRows(): void
+	{
+		[$svc, $options] = $this->service([]);
+		$mine = self::option('pending');
+		$mine->setProposedByPart(11);
+		$other = self::option('pending');
+		$other->setId(43);
+		$other->setProposedByPart(12);
+		$withdrawn = self::option('withdrawn');
+		$withdrawn->setId(44);
+		$withdrawn->setProposedByPart(11);
+		$options->method('listForQuestion')->willReturn([$mine, $other, $withdrawn]);
+		$rows = $svc->listOwnForQuestion(self::question(), 11);
+		self::assertSame([42], array_map(static fn(SvcOption $o): int => (int)$o->getId(), $rows));
 	}
 
 	public function testWithdrawPendingTransitionsToWithdrawn(): void

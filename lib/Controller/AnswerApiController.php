@@ -148,6 +148,18 @@ class AnswerApiController extends Controller
 					}
 					$def['approved_options'] = $pool;
 					$def['can_suggest'] = true; // every configured class includes internal respondents
+					$own = [];
+					if ($survey->getTier() !== 'anonymous') {
+						foreach ($this->options->listOwnForQuestion($q, (int)$p->getId()) as $option) {
+							$own[] = [
+								'id' => (int)$option->getId(),
+								'text' => $option->getText(),
+								'date' => $option->getDateValue()?->format('Y-m-d'),
+								'status' => $option->getStatus(),
+							];
+						}
+					}
+					$def['own_suggestions'] = $own;
 				}
 				if ($type === 'info') {
 					$def['info_html'] = $this->sanitize->markdownSubset((string)($payload['markdown'] ?? ''));

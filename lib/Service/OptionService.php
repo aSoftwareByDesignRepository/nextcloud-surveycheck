@@ -150,6 +150,25 @@ class OptionService
 	}
 
 	/**
+	 * Respondent-owned live suggestions for the in-app ballot. Only
+	 * non-anonymous tiers can carry the participation join; callers must not
+	 * expose this list when ownership is structurally unattributed.
+	 *
+	 * @return list<SvcOption>
+	 */
+	public function listOwnForQuestion(Question $question, int $participationId): array
+	{
+		$rows = [];
+		foreach ($this->options->listForQuestion((int)$question->getId()) as $option) {
+			if ($option->getProposedByPart() === $participationId
+				&& in_array($option->getStatus(), ['pending', 'approved'], true)) {
+				$rows[] = $option;
+			}
+		}
+		return $rows;
+	}
+
+	/**
 	 * Approved options in per-respondent deterministic order
 	 * (§10.8): hash(participation_key, option_id) shuffle — every
 	 * respondent sees a stable-but-different rotation; pinned seeds first.
@@ -265,7 +284,7 @@ class OptionService
 	 *
 	 * @throws DomainException|ValidationException
 	 */
-	public function editOwn(SvcOption $option, Question $question, Survey $survey, string $rawText, string $actorUid): SvcOption
+	public function editOwn(SvcOption $option, Question $question, Survey $survey, string $rawText, string $actorUid, ?\DateTime $dateValue = null): SvcOption
 	{
 		if ($option->getSource() !== 'suggested') {
 			throw ValidationException::notFound(); // seeds are author content, not owner-editable here
@@ -279,6 +298,12 @@ class OptionService
 		if ($text === '') {
 			throw ValidationException::field('text', 'required');
 		}
+		if ($question->getType() === 'suggest_schedule' && $dateValue === null) {
+			throw ValidationException::field('date', 'required');
+		}
+		if ($question->getType() !== 'suggest_schedule') {
+			$dateValue = null;
+		}
 		$this->db->beginTransaction();
 		try {
 			if ($this->surveys->findForUpdate((int)$survey->getId()) === null) {
@@ -288,7 +313,7 @@ class OptionService
 				throw new DomainException('suggestion_locked',
 					'Votes have already been cast on this suggestion, so its text is part of the response history. Withdraw it and add a corrected copy, or ask a moderator to merge it.', 409);
 			}
-			if ($this->options->updateTextCas((int)$option->getId(), $option->getStatus(), $text) !== 1) {
+			if ($this->options->updateTextCas((int)$option->getId(), $option->getStatus(), $text, $dateValue) !== 1) {
 				throw new DomainException('state_conflict', 'The suggestion state changed — reload and retry.', 409);
 			}
 			$this->db->commit();
@@ -297,6 +322,7 @@ class OptionService
 			throw $e;
 		}
 		$option->setText($text);
+		$option->setDateValue($dateValue);
 		$this->audit->record('option.edit', $actorUid, (int)$survey->getId(),
 			['option_id' => (int)$option->getId(), 'status' => $option->getStatus()]);
 		return $option;

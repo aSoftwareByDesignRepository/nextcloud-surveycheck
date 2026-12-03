@@ -616,6 +616,78 @@
     }
    ],
    "mobile": null
+  },
+  {
+   "id": "answer.suggest_date",
+   "param": "date",
+   "server": [
+    {
+     "file": "lib/Controller/AnswerApiController.php",
+     "needles": [
+      "strParam('date')",
+      "options->suggest"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-suggest-date-",
+      "required: 'required'",
+      "body.date = dateInput.value"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "options.edit_own_text",
+   "param": "text",
+   "server": [
+    {
+     "file": "lib/Controller/OptionApiController.php",
+     "needles": [
+      "strParam('text')",
+      "editOwn"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-own-edit-text-",
+      "body = { text",
+      "method: 'PUT'"
+     ]
+    }
+   ],
+   "mobile": null
+  },
+  {
+   "id": "options.edit_own_date",
+   "param": "date",
+   "server": [
+    {
+     "file": "lib/Controller/OptionApiController.php",
+     "needles": [
+      "strParam('date')",
+      "editOwn"
+     ]
+    }
+   ],
+   "web": [
+    {
+     "file": "js/pages.js",
+     "needles": [
+      "svc-own-edit-date-",
+      "body.date = String(fd.get('date')",
+      "method: 'PUT'"
+     ]
+    }
+   ],
+   "mobile": null
   }
  ]
 }

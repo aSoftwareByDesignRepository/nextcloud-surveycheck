@@ -120,7 +120,16 @@ class OptionApiController extends Controller
 	{
 		try {
 			[$option, $question, $survey] = $this->ownedOption($id, $optionId);
-			$option = $this->options->editOwn($option, $question, $survey, $this->strParam('text'), $this->uid());
+			$dateValue = null;
+			$rawDate = trim($this->strParam('date'));
+			if ($rawDate !== '') {
+				$date = \DateTime::createFromFormat('!Y-m-d', $rawDate, new \DateTimeZone('UTC'));
+				if ($date === false || $date->format('Y-m-d') !== $rawDate) {
+					throw ValidationException::field('date', 'date_invalid');
+				}
+				$dateValue = $date;
+			}
+			$option = $this->options->editOwn($option, $question, $survey, $this->strParam('text'), $this->uid(), $dateValue);
 			return new DataResponse(['success' => true, 'option' => $this->serialize($option)]);
 		} catch (\Throwable $e) {
 			return $this->fail($e);
@@ -146,6 +155,7 @@ class OptionApiController extends Controller
 			'id' => (int)$option->getId(),
 			'question_id' => $option->getQuestionId(),
 			'text' => $option->getText(),
+			'date' => $option->getDateValue()?->format('Y-m-d'),
 			'status' => $option->getStatus(),
 			'updated_at' => $option->getUpdatedAt()->format('c'),
 		];
