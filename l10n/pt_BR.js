@@ -364,7 +364,7 @@ OC.L10N.register(
 	"Start now" : "Começar agora",
 	"Starting…" : "Iniciando…",
 	"Statement" : "Declaração",
-	"Status" : "Status",
+	"Status" : "Estado",
 	"Status overview" : "Resumo do status",
 	"Submit response" : "Enviar resposta",
 	"Suggest an improvement" : "Sugerir uma melhoria",
