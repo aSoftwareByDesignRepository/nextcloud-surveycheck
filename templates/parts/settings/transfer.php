@@ -98,8 +98,17 @@ $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastRec
 			</p>
 		</fieldset>
 		<div class="svc-form-row">
-			<label for="svc-transfer-file"><?php p($l->t('Transfer file')); ?></label>
-			<input type="file" id="svc-transfer-file" name="file" accept=".nctransfer,application/json" class="svc-file-input">
+			<label id="svc-transfer-file-label" for="svc-transfer-file"><?php p($l->t('Transfer file')); ?></label>
+			<div class="svc-transfer-dropzone" id="svc-transfer-dropzone"
+				role="button" tabindex="0"
+				aria-labelledby="svc-transfer-file-label"
+				aria-describedby="svc-transfer-file-name">
+				<?php /* IconCatalog 'upload' is not synced into every consumer — inline the same Lucide stroke. */ ?>
+				<svg class="svc-transfer-dropzone__icon" aria-hidden="true" focusable="false" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+				<span class="svc-transfer-dropzone__title"><?php p($l->t('Click to choose a transfer file')); ?></span>
+				<span class="svc-transfer-dropzone__subtitle" id="svc-transfer-file-name" role="status" aria-live="polite"><?php p($l->t('or drag and drop the .nctransfer file here')); ?></span>
+			</div>
+			<input type="file" id="svc-transfer-file" name="file" accept=".nctransfer,application/json" class="svc-visually-hidden" tabindex="-1">
 		</div>
 		<div class="svc-form-row">
 			<label for="svc-transfer-import-passphrase"><?php p($l->t('File passphrase')); ?></label>
