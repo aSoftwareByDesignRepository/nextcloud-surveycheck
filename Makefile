@@ -29,6 +29,7 @@ release:
 		tar --mode='u+rwX,go+rX,go-w' --owner=0 --group=0 --numeric-owner -czf $(archive_path) -C "$$staging" $(app_name) && \
 		rm -rf "$$staging"
 	@echo "Created $(archive_path)"
+	@bash ../../../scripts/add-app-tree-manifest.sh . $(archive_path)
 
 verify-release:
 	@test -f $(archive_path) || (echo "Error: Run 'make release' first"; exit 1)

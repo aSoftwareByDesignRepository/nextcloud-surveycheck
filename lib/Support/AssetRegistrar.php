@@ -57,6 +57,11 @@ final class AssetRegistrar
 		if (is_file(__DIR__ . '/../../js/common/focus-preservation.js')) {
 			$scripts[] = 'common/focus-preservation';
 		}
+		// view-components is an opt-in pack too — filter pills, stat strips,
+		// pagination, combobox helpers (CheckViewComponents.*).
+		if (is_file(__DIR__ . '/../../js/common/view-components.js')) {
+			$scripts[] = 'common/view-components';
+		}
 		$scripts[] = 'app';
 		foreach ($scripts as $script) {
 			Util::addScript(Application::APP_ID, $script);
@@ -68,6 +73,23 @@ final class AssetRegistrar
 	{
 		self::registerStyles();
 		self::registerScripts();
+		// The license surface is a separately synced opt-in pack. Register its
+		// assets only when both the route and the pack are present.
+		if ($pageScript === 'license' && is_file(__DIR__ . '/../../css/common/license-page.css')) {
+			Util::addStyle(Application::APP_ID, 'common/license-page');
+		}
+		if ($pageScript === 'license' && is_file(__DIR__ . '/../../js/common/license-page.js')) {
+			Util::addScript(Application::APP_ID, 'common/license-page');
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../css/common/transfer.css')) {
+			Util::addStyle(Application::APP_ID, 'common/transfer');
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../js/transfer-bridge.js')) {
+			Util::addScript(Application::APP_ID, 'transfer-bridge');
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../js/transfer.js')) {
+			Util::addScript(Application::APP_ID, 'transfer');
+		}
 		if ($pageScript !== '') {
 			Util::addScript(Application::APP_ID, 'pages/' . $pageScript);
 		}
@@ -83,6 +105,15 @@ final class AssetRegistrar
 		self::registerStyles();
 		foreach (['common/toasts', 'common/field-errors', 'app'] as $script) {
 			Util::addScript(Application::APP_ID, $script);
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../css/common/transfer.css')) {
+			Util::addStyle(Application::APP_ID, 'common/transfer');
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../js/transfer-bridge.js')) {
+			Util::addScript(Application::APP_ID, 'transfer-bridge');
+		}
+		if ($pageScript === 'settings' && is_file(__DIR__ . '/../../js/transfer.js')) {
+			Util::addScript(Application::APP_ID, 'transfer');
 		}
 		if ($pageScript !== '') {
 			Util::addScript(Application::APP_ID, 'pages/' . $pageScript);

@@ -114,6 +114,7 @@ SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen 
 			<step>OCA\SurveyCheck\Repair\EnsureSurveyCheckDefaults</step>
 		</post-migration>
 		<pre-migration>
+			<step>OCA\SurveyCheck\Repair\VerifyDeployedTree</step>
 			<step>OCA\SurveyCheck\Repair\BackupBeforeUpdate</step>
 		</pre-migration>
 		<uninstall>

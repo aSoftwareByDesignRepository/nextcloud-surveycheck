@@ -111,6 +111,12 @@
 	-webkit-overflow-scrolling: touch;
 }
 
+/* Set only when a saved scroll exists, and only until the inline script
+   applies it. A visit that starts at the top never blanks the menu. */
+html.svc-nav-scroll-pending #app-navigation.svc-nav .svc-nav__body {
+	visibility: hidden;
+}
+
 #content.app-surveycheck #app-navigation.svc-nav .svc-nav__group {
 	padding: 0 var(--svc-space-2);
 }

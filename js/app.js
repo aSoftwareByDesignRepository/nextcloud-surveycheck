@@ -72,7 +72,7 @@
 	function ApiError(payload, status) {
 		this.code = (payload && (payload.error_code || payload.error)) || 'SERVER_ERROR';
 		this.error = this.code;
-		this.message = (payload && payload.message) || t('Unexpected error');
+		this.message = (payload && (payload.message || (payload.error && payload.error.message))) || t('Unexpected error');
 		this.fields = (payload && payload.fields) || {};
 		this.status = status || 0;
 	}
@@ -278,6 +278,38 @@
 			results.innerHTML = '';
 			results.hidden = true;
 			input.setAttribute('aria-expanded', 'false');
+			unanchorResults();
+		}
+
+		/* Inside a <dialog> the absolute dropdown is clipped by the dialog's
+		   own overflow + max-height — it can only be *scrolled* into view,
+		   never shown whole. Render it position:fixed against the viewport
+		   instead (top layer escapes every overflow ancestor), anchored to
+		   the picker's bottom edge; re-anchor while open on scroll/resize. */
+		var dlg = input.closest('dialog');
+		function anchorResults() {
+			if (!dlg) return;
+			var r = results.parentElement.getBoundingClientRect();
+			results.style.position = 'fixed';
+			results.style.left = r.left + 'px';
+			results.style.right = 'auto';
+			results.style.width = r.width + 'px';
+			results.style.top = r.bottom + 'px';
+			results.style.maxHeight = Math.max(96, window.innerHeight - r.bottom - 8) + 'px';
+			document.addEventListener('scroll', anchorResults, true);
+			window.addEventListener('resize', anchorResults);
+		}
+		function unanchorResults() {
+			if (!dlg) return;
+			results.style.position = results.style.left = results.style.right =
+				results.style.width = results.style.top = results.style.maxHeight = '';
+			document.removeEventListener('scroll', anchorResults, true);
+			window.removeEventListener('resize', anchorResults);
+		}
+		function showResults() {
+			results.hidden = false;
+			input.setAttribute('aria-expanded', 'true');
+			anchorResults();
 		}
 
 		function choose(item) {
@@ -317,11 +349,10 @@
 					results.appendChild(el('li', {
 						class: 'svc-picker__empty', role: 'option',
 						'aria-disabled': 'true', tabindex: '-1',
-						text: cfg.emptyText || t('No matches')
+						text: (typeof cfg.emptyText === 'function' ? cfg.emptyText() : cfg.emptyText) || t('No matches')
 					}));
 				}
-				results.hidden = false;
-				input.setAttribute('aria-expanded', 'true');
+				showResults();
 			}).catch(function (e) {
 				if (e && e.name === 'AbortError') return;
 				results.innerHTML = '';
@@ -330,8 +361,7 @@
 					'aria-disabled': 'true', tabindex: '-1',
 					text: cfg.errorText || t('Search failed')
 				}));
-				results.hidden = false;
-				input.setAttribute('aria-expanded', 'true');
+				showResults();
 			});
 		}, 250);
 
@@ -388,6 +418,8 @@
 			}
 		};
 	}
+
+
 
 	/* ---------- field errors ---------- */
 
@@ -772,6 +804,16 @@
 		return { apply: apply, reset: reset, params: readParams };
 	}
 
+
+	function applyAccessibilityPreferences() {
+		var prefs = (boot && boot.preferences) || {};
+		var root = document.documentElement;
+		if (!root || !root.classList) return;
+		root.classList.toggle('svc-large-text', prefs.accessibility_large_text === '1');
+		root.classList.toggle('svc-reduced-motion', prefs.accessibility_reduced_motion === '1');
+	}
+	applyAccessibilityPreferences();
+
 	/* ---------- field errors ---------- */
 	if (window.CheckFieldErrors) {
 		CheckFieldErrors.install({ prefix: 'svc' });
@@ -807,6 +849,7 @@
 		inputDialog: inputDialog,
 		pageActions: pageActions,
 		initFilterPanel: initFilterPanel,
+		applyAccessibilityPreferences: applyAccessibilityPreferences,
 		markFieldError: markFieldError,
 		clearFieldError: clearFieldError
 	};

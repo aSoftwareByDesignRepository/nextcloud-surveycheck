@@ -637,6 +637,20 @@
 	border-radius: var(--svc-radius-md, 12px);
 }
 
+/* The toast host is body-mounted, outside the app-content scoping that
+   otherwise protects controls from Nextcloud core's broad button repaint.
+   Pin the interactive geometry on the overlay root itself. */
+#svc-toasts button.svc-toast__close {
+	width: auto !important;
+	margin: 0 !important;
+	margin-inline-start: auto !important;
+	padding: var(--svc-space-2, 8px) !important;
+	background: transparent !important;
+	border: 0 !important;
+	min-width: 44px;
+	min-height: 44px;
+}
+
 .svc-toast__close:hover {
 	background: var(--color-background-hover);
 }

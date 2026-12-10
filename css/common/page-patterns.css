@@ -847,9 +847,13 @@
 	}
 
 	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr:hover td.actions-cell .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr:hover td.svc-table-actions-col .svc-table-actions,
 	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr:focus-within td.actions-cell .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr:focus-within td.svc-table-actions-col .svc-table-actions,
 	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr:hover td.actions-cell .svc-table-actions,
-	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr:focus-within td.actions-cell .svc-table-actions {
+	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr:hover td.svc-table-actions-col .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr:focus-within td.actions-cell .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr:focus-within td.svc-table-actions-col .svc-table-actions {
 		opacity: 1;
 		pointer-events: auto;
 		background-color: var(--color-background-hover, var(--svc-bg-card, var(--color-main-background)));
@@ -861,7 +865,9 @@
 	}
 
 	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr.svc-row-actions-dismissed td.actions-cell .svc-table-actions,
-	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr.svc-row-actions-dismissed td.actions-cell .svc-table-actions {
+	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) tbody tr.svc-row-actions-dismissed td.svc-table-actions-col .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr.svc-row-actions-dismissed td.actions-cell .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table tbody tr.svc-row-actions-dismissed td.svc-table-actions-col .svc-table-actions {
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -869,7 +875,9 @@
 
 @media (min-width: 769px) and (hover: hover) and (prefers-reduced-motion: reduce) {
 	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) td.actions-cell .svc-table-actions,
-	:is(#app-content.svc-app, .svc-dialog) .grid-table td.actions-cell .svc-table-actions {
+	:is(#app-content.svc-app, .svc-dialog) :is(.table, .svc-table) td.svc-table-actions-col .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table td.actions-cell .svc-table-actions,
+	:is(#app-content.svc-app, .svc-dialog) .grid-table td.svc-table-actions-col .svc-table-actions {
 		transition: none;
 	}
 }
@@ -977,15 +985,18 @@
 
 	#app-content.svc-app .table.svc-table--responsive tbody td {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: var(--svc-space-4, 1rem);
+		gap: var(--svc-space-2, 0.5rem) var(--svc-space-4, 1rem);
 		padding: var(--svc-space-2, 0.5rem) 0;
 		border-bottom: 1px solid var(--svc-border, var(--color-border));
 		text-align: right;
 		max-width: none;
+		min-width: 0;
 		overflow: visible;
 		white-space: normal;
+		overflow-wrap: break-word;
 		text-overflow: clip;
 	}
 
@@ -996,10 +1007,28 @@
 
 	#app-content.svc-app .table.svc-table--responsive tbody td::before {
 		content: attr(data-label);
-		flex: 0 0 auto;
+		flex: 0 1 8rem;
+		min-width: 5rem;
 		text-align: left;
 		font-weight: 600;
 		color: var(--svc-muted, var(--color-text-maxcontrast));
+	}
+
+	#app-content.svc-app .table.svc-table--responsive tbody td > * {
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	#app-content.svc-app .table.svc-table--responsive tbody td:not(.actions-cell):not(.svc-table-actions-col) a {
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	#app-content.svc-app .table.svc-table--responsive tbody td .svc-badge {
+		flex: 0 1 auto;
+		min-width: min-content;
+		white-space: normal;
+		overflow-wrap: break-word;
 	}
 
 	#app-content.svc-app .table.svc-table--responsive tbody td.description-cell,

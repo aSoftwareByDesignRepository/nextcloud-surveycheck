@@ -1,3 +1,5 @@
 {
-	"svc-app--denied": "page-variant marker on the styled #app-content.svc-app canvas; denied layout owned by .svc-denied descendants"
+	"svc-app--denied": "page-variant marker on the styled #app-content.svc-app canvas; denied layout owned by .svc-denied descendants",
+	"svc-code-output": "region wrapper inside styled svc-panel (minted-codes block)",
+	"svc-editor": "page mount wrapper; children styled via svc-panel/svc-field (data-svc-editor hook)"
 }

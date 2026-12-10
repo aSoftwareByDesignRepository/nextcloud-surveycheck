@@ -41,6 +41,7 @@ use OCP\Lock\ILockingProvider;
 use OCP\Security\Bruteforce\IThrottler;
 use OCP\User\Events\UserDeletedEvent;
 use Psr\Log\LoggerInterface;
+use OCA\SurveyCheck\Repair\VerifyDeployedTree;
 
 // Bundled splitbrain/phpQRCode lives under lib/Vendor. Nextcloud only autoloads
 // OCA\* classes, so map the vendored prefix here (appended — never shadows
@@ -67,6 +68,9 @@ class Application extends App implements IBootstrap
 
 	public function register(IRegistrationContext $context): void
 	{
+		$context->registerService(VerifyDeployedTree::class, function ($c): VerifyDeployedTree {
+			return new VerifyDeployedTree();
+		});
 		// Repair steps — explicit registration, full constructor args
 		// (repair-step-di rule: never rely on autowiring here).
 		$context->registerMiddleware(\OCA\SurveyCheck\Middleware\PublicCookieFreeMiddleware::class);

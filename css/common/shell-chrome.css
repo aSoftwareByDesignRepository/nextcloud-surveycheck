@@ -286,7 +286,8 @@
 	font-weight: 600;
 	color: var(--svc-text, var(--color-main-text));
 	border-bottom: 1px solid var(--svc-border, var(--color-border));
-	white-space: nowrap;
+	white-space: normal;
+	overflow-wrap: break-word;
 	vertical-align: middle;
 	background-color: var(--color-background-dark, var(--svc-bg-stripe, color-mix(in srgb, var(--color-main-text) 12%, transparent)));
 }
@@ -865,6 +866,16 @@
 }
 #app-content.svc-app .svc-card + .svc-card {
 	margin-top: var(--svc-space-5);
+}
+/* Gap-managed grids own their spacing: the stacked-card margin must not leak
+   into grid cells, otherwise every card after the first is pushed down inside
+   its row (floating/staggered tiles — ticketcheck setup cards, 2026-12-07).
+   Scoped to app-prefixed *grid* containers so plain stacked sections keep the
+   rhythm. The unconditional .svc-card margin-top carries #content.app-surveycheck
+   specificity, so the reset must repeat that ID pair to actually win. */
+#content.app-surveycheck #app-content [class*="svc-"][class*="grid"] > .svc-card,
+#app-content.svc-app [class*="svc-"][class*="grid"] > .svc-card + .svc-card {
+	margin-top: 0;
 }
 #app-content.svc-app .compliance-dashboard__status .svc-callout {
 	margin-bottom: 0;
