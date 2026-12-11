@@ -140,7 +140,9 @@ class Application extends App implements IBootstrap
 			});
 		$context->registerService(\OCA\SurveyCheck\ConfigTransfer\TransferPendingStore::class,
 			fn ($c) => new \OCA\SurveyCheck\ConfigTransfer\TransferPendingStore(
-				$c->get(IRootFolder::class), $c->get(IConfig::class), self::APP_ID));
+				$c->get(IRootFolder::class), $c->get(IConfig::class), self::APP_ID,
+				$c->get(\Psr\Log\LoggerInterface::class),
+				));
 		$context->registerService(\OCA\SurveyCheck\ConfigTransfer\TransferReceiptStore::class,
 			fn ($c) => new \OCA\SurveyCheck\ConfigTransfer\TransferReceiptStore(
 				$c->get(IConfig::class), self::APP_ID));
