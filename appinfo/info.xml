@@ -12,9 +12,9 @@
 	<description><![CDATA[
 # SurveyCheck: surveys, polls and votes that close the loop
 
-SurveyCheck lets your organisation build a questionnaire or poll, point it at the right people — a Nextcloud group, a Circle, or a list of customer e-mails — and know who has answered, who hasn't, and what the answers look like, with reminders and escalation when participation lags.
+SurveyCheck lets your organisation build a questionnaire or poll, point it at the right people, a Nextcloud group, a Circle, or a list of customer e-mails, and know who has answered, who hasn't, and what the answers look like, with reminders and escalation when participation lags.
 
-**Free AGPL web app** for internal use; the external-delivery and automation layer is licensed per author/manager seat (SVC2).
+**Free AGPL web app** for internal use; the external-delivery and automation layer is licensed per author/manager seat.
 
 ## Highlights
 
@@ -22,9 +22,9 @@ SurveyCheck lets your organisation build a questionnaire or poll, point it at th
 - External invitations: per-e-mail single-use links, tracked, with unsubscribe/opt-out honoured at send time
 - Open anonymous links, voting codes (paper-ballot model for works councils and member assemblies) and website embeds bound to declared domains
 - Three anonymity tiers enforced in the schema, not in templates: anonymous means unlinkable by construction
-- Suggestion polls: respondents propose options (ideas, dates) others vote on — Doodle-style scheduling with a winner view
+- Suggestion polls: respondents propose options (ideas, dates) others vote on, Doodle-style scheduling with a winner view
 - Live results with a strict n≥5 floor everywhere, exports (CSV/ODS/PDF board report), trends and quorum/majority view
-- Suite triggers: CSAT on resolved tickets, NPS on won deals, post-course feedback — surveys nobody had to send manually
+- Suite triggers: CSAT on resolved tickets, NPS on won deals, post-course feedback, surveys nobody had to send manually
 - Respondent theming (NC-inherited, presets, contrast-gated custom themes), QR posters, one-tap e-mail voting, kiosk mode
 - Translations (English, German), WCAG 2.1 AA, full keyboard support
 
@@ -35,9 +35,9 @@ SurveyCheck lets your organisation build a questionnaire or poll, point it at th
 	<description lang="de"><![CDATA[
 # SurveyCheck: Umfragen, die den Kreis schließen
 
-SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen Personen — Nextcloud-Gruppen, Circles oder Kunden-E-Mail-Listen — und zeigt, wer geantwortet hat, wer nicht, und wie die Antworten aussehen. Mit Erinnerungen und Eskalation, wenn die Beteiligung hinkt.
+SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen Personen, Nextcloud-Gruppen, Circles oder Kunden-E-Mail-Listen, und zeigt, wer geantwortet hat, wer nicht, und wie die Antworten aussehen. Mit Erinnerungen und Eskalation, wenn die Beteiligung hinkt.
 
-**Kostenlose AGPL-Web-App** für interne Nutzung; externe Zustellung und Automatisierung sind pro Autor-/Manager-Sitz lizenziert (SVC2).
+**Kostenlose AGPL-Web-App** für interne Nutzung; externe Zustellung und Automatisierung sind pro Autor-/Manager-Sitz lizenziert.
 
 ## Highlights
 
@@ -45,7 +45,7 @@ SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen 
 - Externe Einladungen: Einmal-Links pro E-Mail, nachverfolgt, mit Abmeldung/Opt-out zum Sendezeitpunkt
 - Offene anonyme Links, Voting-Codes (Papierballot-Modell für Betriebsrat und Mitgliederversammlung) und Website-Embeds
 - Drei Anonymitätsstufen, im Schema erzwungen statt in Templates: anonym heißt konstruktionsbedingt nicht verknüpfbar
-- Vorschlags-Polls: Teilnehmende schlagen Optionen vor (Ideen, Termine), über die abgestimmt wird — Doodle-artige Terminfindung
+- Vorschlags-Polls: Teilnehmende schlagen Optionen vor (Ideen, Termine), über die abgestimmt wird, Doodle-artige Terminfindung
 - Live-Ergebnisse mit strikter n≥5-Schwelle, Exporte (CSV/ODS/PDF), Trends und Quorum-/Mehrheits-Ansicht
 - Suite-Trigger: CSAT bei gelösten Tickets, NPS bei gewonnenen Deals, Feedback nach Kursen
 - Respondent-Theming, QR-Poster, Ein-Klick-Abstimmung per E-Mail, Kiosk-Modus
@@ -92,7 +92,7 @@ SurveyCheck erstellt Fragebögen und Abstimmungen, richtet sie an die richtigen 
 		<keyword>feedback</keyword>
 		<keyword>doodle</keyword>
 	</keywords>
-	<!-- Menu entry via NavGate — the access door decides who sees it. -->
+	<!-- Menu entry via NavGate, the access door decides who sees it. -->
 	<settings>
 		<admin>OCA\SurveyCheck\Settings\AdminSettings</admin>
 		<admin-section>OCA\SurveyCheck\Settings\AdminSection</admin-section>
