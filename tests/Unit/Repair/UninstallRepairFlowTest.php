@@ -23,7 +23,7 @@ final class UninstallRepairFlowTest extends TestCase
 		]));
 	}
 
-	public function testDetectsOccAppRemoveDespiteNestedDisableFrame(): void
+	public function testDetectsNextcloud35OccAppRemoveDisableFrame(): void
 	{
 		self::assertTrue(UninstallRepairFlow::isRemovalContext([
 			['class' => 'OC\\App\\AppManager', 'function' => 'disableApp'],
