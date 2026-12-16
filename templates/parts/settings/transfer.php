@@ -13,6 +13,7 @@
 $isSystemAdmin = !empty($_['isSystemAdmin']);
 $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastReceipt'] : null;
 ?>
+<div class="svc-page-stack">
 <section class="svc-card svc-section" aria-labelledby="svc-xfer-export-h" id="svc-transfer-export-card">
 	<header class="svc-section__header">
 		<div>
@@ -120,6 +121,7 @@ $lastReceipt = is_array($_['transferLastReceipt'] ?? null) ? $_['transferLastRec
 		<div id="svc-transfer-import-status" class="svc-form-row__hint" role="status" aria-live="polite"></div>
 	</form>
 </section>
+</div>
 
 <dialog id="svc-transfer-report" class="svc-dialog svc-transfer-report" aria-labelledby="svc-transfer-report-h">
 	<div class="svc-dialog__body">
