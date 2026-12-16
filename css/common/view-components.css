@@ -308,3 +308,45 @@ button.svc-stat-tile:hover, button.svc-stat-tile:focus-visible {
 	.svc-table--cards td[colspan] { display: block; text-align: center; }
 	.svc-table--cards td[colspan]::before { content: none; }
 }
+
+/* ── UX-02 row-action kebab (sync: app prefixes svc = kzc …) ── */
+/* Discovery without permanent chrome: hidden on pointer:fine until the
+   row is hovered or focused-within; always visible on touch (hover:none)
+   and forced-colors. Esc/click-outside handled by CheckViewComponents.kebabMenu. */
+.svc-kebab__host { position: relative; display: inline-flex; }
+.svc-kebab {
+	width: 44px; height: 44px; min-width: 44px;
+	display: inline-flex; align-items: center; justify-content: center;
+	font-size: var(--svc-fs-lg, 1.125rem); line-height: 1;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	background: transparent; border: 0; border-radius: var(--svc-radius-md, 8px);
+	cursor: pointer; padding: 0;
+	opacity: 0;
+	transition: opacity .12s ease;
+}
+.svc-kebab:focus-visible { opacity: 1; outline: 2px solid var(--svc-primary, var(--color-primary-element)); outline-offset: -2px; }
+.svc-kebab[aria-expanded="true"] { opacity: 1; background: var(--color-background-hover); }
+@media (hover: none) { .svc-kebab { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .svc-kebab { transition: none; } }
+.svc-kebab-menu {
+	position: absolute; inset-inline-end: 0; top: 100%; z-index: 30;
+	min-width: 160px;
+	display: flex; flex-direction: column; gap: 2px;
+	padding: var(--svc-space-1, 4px);
+	background: var(--svc-card, var(--color-main-background));
+	border: 1px solid var(--svc-border, var(--color-border));
+	border-radius: var(--svc-radius-md, 8px);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+.svc-kebab-menu__item {
+	display: block; width: 100%; min-height: 40px; text-align: start;
+	padding: var(--svc-space-2, 8px) var(--svc-space-3, 12px);
+	font: inherit; color: inherit; background: transparent; border: 0;
+	border-radius: var(--svc-radius-sm, 6px); cursor: pointer;
+}
+.svc-kebab-menu__item:hover, .svc-kebab-menu__item:focus-visible { background: var(--color-background-hover); outline: none; }
+.svc-kebab-menu__item--danger { color: var(--svc-danger, var(--color-error)); }
+@media (forced-colors: active) {
+	.svc-kebab { opacity: 1; }
+	.svc-kebab-menu { border: 1px solid ButtonText; box-shadow: none; }
+}
