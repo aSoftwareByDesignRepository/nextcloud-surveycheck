@@ -15,6 +15,7 @@ use OCA\SurveyCheck\Service\CircleService;
 use OCA\SurveyCheck\Service\ConfigService;
 use OCA\SurveyCheck\Service\OutboxService;
 use OCA\SurveyCheck\Service\OptOutService;
+use OCA\SurveyCheck\Exception\ValidationException;
 use OCA\SurveyCheck\Service\ParticipationService;
 use OCA\SurveyCheck\Service\RoleService;
 use OCA\SurveyCheck\Service\SanitizeService;
@@ -94,6 +95,20 @@ final class ParticipationServiceTest extends TestCase
 	}
 
 	// ---- respondentKey: the single identity-shape truth -------------------
+
+	public function testInvitationBatchIsCappedPerCall(): void
+	{
+		// §11.5: sends are bounded per survey action.
+		$survey = new \OCA\SurveyCheck\Db\Survey();
+		$survey->setId(7);
+		$recipients = array_fill(0, ParticipationService::MAX_INVITATIONS_PER_CALL + 1, 'a@example.invalid');
+		try {
+			$this->service()->createInvitations($survey, $recipients, null, 'full', 'owner', 'http://nc');
+			self::fail('an oversized invitation batch must be refused');
+		} catch (ValidationException $e) {
+			self::assertSame(['recipients' => 'too_many'], $e->getFields());
+		}
+	}
 
 	public function testIdentifiedKeyCarriesRawIdentity(): void
 	{

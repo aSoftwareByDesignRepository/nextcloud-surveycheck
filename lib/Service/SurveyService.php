@@ -33,6 +33,8 @@ use OCA\SurveyCheck\Exception\ValidationException;
  */
 class SurveyService
 {
+	public const MAX_QUESTIONS_PER_SURVEY = 300;
+
 	public const TIERS = ['anonymous', 'confidential', 'identified'];
 	public const VISIBILITIES = ['owner', 'managers', 'participants', 'instance'];
 	public const STATUSES = ['draft', 'scheduled', 'open', 'closed', 'archived'];
@@ -313,6 +315,12 @@ class SurveyService
 				? $this->sanitize->title((string)$fields['template_key'], 64) : null);
 		}
 
+		// US-009 AC-2: an anonymous survey has no identity to send a copy of
+		// the answers to — the setting cannot survive a tier that forbids it.
+		if ($survey->getTier() === 'anonymous') {
+			$survey->setSendCopy(0);
+		}
+
 		$survey->setUpdatedAt($now);
 		$this->surveys->update($survey);
 		return $survey;
@@ -431,11 +439,25 @@ class SurveyService
 			// ballots; the clone starts as draft, zeroed responses.
 			$survey = $this->cloneOnEdit($survey, $actorUid);
 		}
-		if ($survey->getStatus() !== 'draft') {
-			throw new DomainException('state_conflict', 'Questions can only be edited while the survey is a draft.', 409);
+		// US-007 AC-2: with zero responses the edit is in place, even while the
+		// survey is open (in-flight drafts map by question id, US-003 AC-2).
+		// Archived is terminal; it is never edited.
+		if ($survey->getStatus() === 'archived') {
+			throw new DomainException('state_conflict', 'Archived surveys cannot be edited.', 409);
 		}
+		$surveyId = (int)$survey->getId();
+		if (count($questionDefs) > self::MAX_QUESTIONS_PER_SURVEY) {
+			throw ValidationException::field('questions', 'too_many');
+		}
+		$existingById = [];
+		foreach ($this->questions->listForSurvey($surveyId) as $old) {
+			$existingById[(int)$old->getId()] = $old;
+		}
+
 		// Validate + build EVERY row before touching the table — a bad def
 		// must never leave a half-saved question set or an emptied survey.
+		// A def that carries an id of THIS survey keeps that row (upsert):
+		// stable question ids are what keep in-flight drafts mapped (US-003 AC-2).
 		$rows = [];
 		$ord = 0;
 		foreach ($questionDefs as $def) {
@@ -443,8 +465,13 @@ class SurveyService
 			if (!$this->types->isType($type)) {
 				throw ValidationException::field('type', 'unknown_type');
 			}
-			$q = new Question();
-			$q->setSurveyId((int)$survey->getId());
+			$qid = (int)($def['id'] ?? 0);
+			$q = $qid > 0 && isset($existingById[$qid]) ? $existingById[$qid] : null;
+			$isNew = $q === null;
+			if ($isNew) {
+				$q = new Question();
+				$q->setSurveyId($surveyId);
+			}
 			$q->setOrd($ord++);
 			$q->setSection((int)($def['section'] ?? 0));
 			$q->setSectionTitle(isset($def['section_title'])
@@ -462,26 +489,46 @@ class SurveyService
 			$q->setPayloadJson((string)json_encode(
 				$this->types->normalizePayload($type, (array)($def['payload'] ?? [])),
 				JSON_THROW_ON_ERROR));
-			$rows[] = $q;
+			$rows[] = ['question' => $q, 'isNew' => $isNew];
 		}
 		$this->db->beginTransaction();
 		try {
-			$fresh = $this->surveys->findForUpdate((int)$survey->getId());
+			$fresh = $this->surveys->findForUpdate($surveyId);
 			if ($fresh === null) {
 				throw ValidationException::notFound();
 			}
-			if ($fresh->getStatus() !== 'draft' || $fresh->getResponseCount() > 0) {
+			if ($fresh->getResponseCount() > 0 || $fresh->getStatus() === 'archived') {
 				throw new DomainException('state_conflict', 'The survey changed — reload and retry.', 409);
 			}
-			foreach ($this->questions->listForSurvey((int)$survey->getId()) as $old) {
+			$currentById = [];
+			foreach ($this->questions->listForSurvey($surveyId) as $old) {
+				$currentById[(int)$old->getId()] = $old;
+			}
+			$keep = [];
+			foreach ($rows as $row) {
+				if (!$row['isNew']) {
+					$qid = (int)$row['question']->getId();
+					if (!isset($currentById[$qid])) {
+						throw new DomainException('state_conflict', 'The survey changed — reload and retry.', 409);
+					}
+					$keep[$qid] = true;
+				}
+			}
+			foreach ($currentById as $old) {
+				if (isset($keep[(int)$old->getId()])) {
+					continue;
+				}
 				$this->optionMapper->deleteForQuestion((int)$old->getId());
+				$this->questions->delete($old);
 			}
-			$this->questions->deleteForSurvey((int)$survey->getId());
-			foreach ($rows as $q) {
-				$this->questions->insert($q);
-			}
-			foreach ($rows as $q) {
-				if (!in_array($q->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
+			foreach ($rows as $row) {
+				$q = $row['question'];
+				if ($row['isNew']) {
+					$q = $this->questions->insert($q);
+				} else {
+					$this->questions->update($q);
+				}
+				if (!$row['isNew'] || !in_array($q->getType(), ['suggest_choice', 'suggest_schedule'], true)) {
 					continue;
 				}
 				$pl = json_decode((string)$q->getPayloadJson(), true) ?: [];
@@ -495,10 +542,11 @@ class SurveyService
 			$this->db->rollBack();
 			throw $e;
 		}
-		$this->audit->record('survey.questions', $actorUid, (int)$survey->getId(),
+		$this->audit->record('survey.questions', $actorUid, $surveyId,
 			['count' => $ord]);
 		return $survey;
 	}
+
 
 	/**
 	 * NN-04 clone-on-edit: copy survey + questions into a draft descendant.

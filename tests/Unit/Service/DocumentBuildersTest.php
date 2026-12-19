@@ -34,6 +34,28 @@ final class DocumentBuildersTest extends TestCase
 		self::assertStringNotContainsString(') (done) ', $pdf);
 	}
 
+	public function testPdfCannotBeBrokenOutOfByACraftedString(): void
+	{
+		// The classic PDF literal-string breakout: an unbalanced close, then
+		// fresh operators. Every paren/backslash must arrive escaped.
+		$pdf = SimplePdfBuilder::fromLines('T', [') Tj ET BT (malicious) Tj']);
+		self::assertStringNotContainsString(') Tj ET BT (malicious) Tj', $pdf);
+		self::assertStringContainsString('\\) Tj ET BT \\(malicious\\) Tj', $pdf);
+	}
+
+	public function testPdfThemeColorsTheDocumentAndDefaultStaysGrayscale(): void
+	{
+		$plain = SimplePdfBuilder::fromLines('T', ['x']);
+		self::assertStringNotContainsString(' rg', $plain);
+		$pdf = SimplePdfBuilder::fromLines('T', ['x'], [
+			'text' => '#f4f7fb', 'muted' => '#b8c4d6', 'bg' => '#0b1220',
+			'surface' => '#131c30', 'primary' => '#7ab3ff', 'on_primary' => '#0b1220',
+			'border' => '#2a3a57',
+		]);
+		self::assertStringContainsString('0.957 0.969 0.984 rg', $pdf); // text #f4f7fb
+		self::assertStringContainsString('0.478 0.702 1.000 rg', $pdf); // primary #7ab3ff
+	}
+
 	public function testPdfPaginatesManyRows(): void
 	{
 		$rows = array_map(static fn (int $i): array => ["row $i"], range(1, 120));

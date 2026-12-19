@@ -205,6 +205,14 @@
 	border-radius: 50%;
 }
 
+/* The grouped rule above paints a 1px box on the native control. On a
+   checkbox that box sits outside the tick and reads as an outline. */
+:is(#content.app-surveycheck #app-content, .svc-dialog) input[type="checkbox"]:not(.svc-switch-field__input) {
+	border: 0;
+	background-color: transparent;
+	box-shadow: none;
+}
+
 :is(#content.app-surveycheck #app-content, .svc-dialog) input[type="checkbox"]:focus-visible,
 :is(#content.app-surveycheck #app-content, .svc-dialog) input[type="radio"]:focus-visible {
 	outline: 3px solid var(--svc-form-border-focus);

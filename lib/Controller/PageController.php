@@ -15,9 +15,12 @@ use OCA\SurveyCheck\Service\ConfigService;
 use OCA\SurveyCheck\Service\RoleService;
 use OCA\SurveyCheck\Service\SurveyService;
 use OCA\SurveyCheck\ConfigTransfer\TransferReceiptStore;
+use OCA\SurveyCheck\Support\SettingsSectionCatalog;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\NotFoundResponse;
+use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IGroupManager;
 use OCP\IRequest;
@@ -47,6 +50,7 @@ class PageController extends Controller
 		private readonly IL10N $l,
 		private readonly IDateTimeZone $dateTimeZone,
 		private readonly TransferReceiptStore $transferReceipts,
+		private readonly \OC\Security\CSP\ContentSecurityPolicyNonceManager $nonceManager,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -90,7 +94,12 @@ class PageController extends Controller
 	#[NoCSRFRequired]
 	public function moderation(int $id): TemplateResponse
 	{
-		return $this->guardSurvey($id, 'moderator') ?? $this->render('moderation', ['surveyId' => $id]);
+		$survey = null;
+		return $this->guardSurvey($id, 'moderator', $survey)
+			?? $this->render('moderation', [
+				'surveyId' => $id,
+				'surveyTitle' => (string)($survey?->getTitle() ?? ''),
+			]);
 	}
 
 	#[NoAdminRequired]
@@ -102,9 +111,26 @@ class PageController extends Controller
 
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
-	public function settings(): TemplateResponse
+	public function settingsIndex(): RedirectResponse
 	{
-		return $this->guard() ?? $this->render('settings');
+		return new RedirectResponse($this->urlGenerator->linkToRoute(
+			'surveycheck.page.settings',
+			['section' => SettingsSectionCatalog::defaultSection()]));
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function settings(string $section = ''): TemplateResponse|NotFoundResponse
+	{
+		if (($deny = $this->guard()) !== null) {
+			return $deny;
+		}
+		// The route requirement already limits this, but fail closed if the
+		// catalog and the route ever drift.
+		if (!SettingsSectionCatalog::isAllowed($section)) {
+			return new NotFoundResponse();
+		}
+		return $this->render('settings', ['settingsSection' => $section]);
 	}
 
 	private function uid(): string
@@ -124,13 +150,13 @@ class PageController extends Controller
 		return null;
 	}
 
-	private function guardSurvey(int $id, string $minLevel): ?TemplateResponse
+	private function guardSurvey(int $id, string $minLevel, ?\OCA\SurveyCheck\Db\Survey &$survey = null): ?TemplateResponse
 	{
 		if (($deny = $this->guard()) !== null) {
 			return $deny;
 		}
 		try {
-			$this->surveys->findForUser($id, $this->uid(), $minLevel);
+			$survey = $this->surveys->findForUser($id, $this->uid(), $minLevel);
 		} catch (DomainException) {
 			return $this->denied();
 		}
@@ -177,20 +203,57 @@ class PageController extends Controller
 		}
 		$homeUrl = $this->urlGenerator->linkToRoute('surveycheck.page.index');
 		$surveysUrl = $this->urlGenerator->linkToRoute('surveycheck.page.surveys');
-		$settingsUrl = $this->urlGenerator->linkToRoute('surveycheck.page.settings');
+		$settingsUrl = $this->urlGenerator->linkToRoute('surveycheck.page.settingsIndex');
 		$navItemActive = $template !== 'settings';
+		// Settings pages are one URL per topic (SETTINGS-PAGES-STANDARD): the
+		// catalog drives the route allowlist, sidebar sub-list, chip bar and
+		// the template dispatcher. One list, rendered in three places.
+		$settingsSection = (string)($params['settingsSection'] ?? '');
+		$settingsPages = [];
+		if ($isAdmin) {
+			$current = $settingsSection !== '' ? $settingsSection : SettingsSectionCatalog::defaultSection();
+			foreach (SettingsSectionCatalog::SECTIONS as $slug => $label) {
+				$settingsPages[] = [
+					'id' => $slug,
+					'label' => $this->l->t($label),
+					'href' => $this->urlGenerator->linkToRoute('surveycheck.page.settings', ['section' => $slug]),
+					'active' => $template === 'settings' && $slug === $current,
+				];
+			}
+		}
+		$settingsNav = [];
+		if ($isAdmin) {
+			if ($template === 'settings') {
+				foreach ($settingsPages as $p) {
+					$settingsNav[] = ['id' => 'settings-' . $p['id'], 'label' => $p['label'],
+						'href' => $p['href'], 'icon' => 'settings', 'active' => $p['active']];
+				}
+			} else {
+				$settingsNav[] = [
+					'id' => 'settings',
+					'label' => $this->l->t('Administration'),
+					'hint' => $this->l->t('Access, retention and transfer'),
+					'href' => $settingsUrl,
+					'icon' => 'settings',
+					'active' => false,
+				];
+			}
+		}
 		$view = [
 			'urlGenerator' => $this->urlGenerator,
 			'svc_uid' => $uid,
 			'svc_roles' => $this->roles->rolesFor($uid),
 			'svc_admin' => $isAdmin,
-			'config' => $this->config->getAll(),
 			'roleLabel' => $isAdmin ? $this->l->t('App admin') : $this->l->t('Member'),
 			'brandIcon' => 'clipboard-check',
 			'brandTitle' => $this->l->t('SurveyCheck'),
 			'brandSubtitle' => $this->l->t('Privacy-first surveys'),
 			'pageIcon' => $template === 'settings' ? 'settings' : 'clipboard-list',
 			'clientHints' => ['locale' => $lang, 'htmlLang' => $htmlLang, 'timezone' => $timezone],
+			// The synced navigation pack renders inline style/script tags with
+			// nonce attributes; without this the CSP nonce is empty and they
+			// are blocked on strict instances.
+			'cspNonce' => $this->nonceManager->getNonce(),
 			'glossary' => [],
 			'homeUrl' => $homeUrl,
 			'navGroups' => [[
@@ -204,14 +267,9 @@ class PageController extends Controller
 					'active' => $navItemActive,
 				]],
 			]],
-			'settingsNav' => $isAdmin ? [[
-				'id' => 'settings',
-				'label' => $this->l->t('Administration'),
-				'hint' => $this->l->t('Access, retention and transfer'),
-				'href' => $settingsUrl,
-				'icon' => 'settings',
-				'active' => $template === 'settings',
-			]] : [],
+			'settingsNav' => $settingsNav,
+			'settingsPages' => $settingsPages,
+			'settingsSection' => $settingsSection,
 			'pageActions' => [],
 			'urls' => ['home' => $homeUrl, 'surveys' => $surveysUrl, 'settings' => $settingsUrl],
 		];

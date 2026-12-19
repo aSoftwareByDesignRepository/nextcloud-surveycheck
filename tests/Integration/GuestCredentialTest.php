@@ -89,13 +89,24 @@ final class GuestCredentialTest extends TestCase
 		self::assertSame('guest-ballot', $this->controller->showInvitation('token')->getTemplateName());
 	}
 
-	public function testUnsubscribeRemainsAvailableAfterDeliveryIsDisabledAndSurveyClosed(): void
+	public function testUnsubscribeLinkOnlyRendersConfirmation(): void
+	{
+		$this->dependency(ConfigService::class)->method('getBool')->willReturn(false);
+		$this->survey->setStatus('closed');
+		// GET must stay inert: mail scanners fetch every link in a message.
+		$this->dependency(OptOutService::class)->expects(self::never())->method('suppress');
+		self::assertSame('guest-unsubscribe-confirm',
+			$this->controller->unsubscribe('token')->getTemplateName());
+	}
+
+	public function testConfirmedUnsubscribeSuppressesEvenWhenDeliveryIsDisabledAndSurveyClosed(): void
 	{
 		$this->dependency(ConfigService::class)->method('getBool')->willReturn(false);
 		$this->survey->setStatus('closed');
 		$this->dependency(OptOutService::class)->expects(self::once())->method('suppress')
 			->with('recipient@example.invalid', OptOutService::SCOPE_INSTANCE, null, 'unsubscribe');
-		self::assertSame('guest-unsubscribed', $this->controller->unsubscribe('token')->getTemplateName());
+		self::assertSame('guest-unsubscribed',
+			$this->controller->confirmUnsubscribe('token')->getTemplateName());
 	}
 
 	public function testExpiredCodeEntryLinkCannotMintABallotForm(): void

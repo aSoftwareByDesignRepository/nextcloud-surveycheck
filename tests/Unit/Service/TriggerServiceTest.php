@@ -181,6 +181,31 @@ final class TriggerServiceTest extends TestCase
 		self::assertSame(2, $result['fired']);
 	}
 
+	public function testOwnerCannotRaiseFanOutAboveTheHardCeiling(): void
+	{
+		// The cap is owner-configurable, the ceiling is not: 1500 resolved
+		// addresses with cap=5000 still mail at most 1000.
+		$trigger = $this->trigger(3, '{"cap": 5000}');
+		$event = new TrigEvent();
+		$event->setId(9);
+		$event->setEventId('evt-ceiling');
+		$event->setPayloadJson('{}');
+
+		$audience = array_map(static fn(int $i): string => 'u' . $i . '@x.de', range(0, 1499));
+		$resolvers = $this->createMock(AudienceResolverRegistry::class);
+		$resolvers->method('resolve')->willReturn($audience);
+		$participation = $this->createMock(ParticipationService::class);
+		$participation->expects(self::once())->method('createInvitations')
+			->with(self::anything(), self::callback(
+				static fn(array $recipients): bool => count($recipients) === 1000),
+				null, 'full', 'trigger', 'https://base', true)
+			->willReturn(['created' => 1000]);
+		$events = $this->createMock(TrigEventMapper::class);
+		$events->method('claim')->willReturn(true);
+		$this->service(null, $events, $resolvers, $participation)
+			->fire($event, $trigger, $this->survey(), 'https://base');
+	}
+
 	public function testFireDoesNotTruncateUnderCap(): void
 	{
 		$trigger = $this->trigger(3, '{"cap": 100}');

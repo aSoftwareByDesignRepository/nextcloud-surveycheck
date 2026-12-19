@@ -38,6 +38,7 @@ class ExportService
 		private readonly OdsBuilder $ods,
 		private readonly QrSheetService $qr,
 		private readonly AuditService $audit,
+		private readonly ThemeService $themes,
 	) {
 	}
 
@@ -111,6 +112,16 @@ class ExportService
 	public function boardReportPdf(Survey $survey, string $actorUid): string
 	{
 		$this->audit->record('export.pdf', $actorUid, (int)$survey->getId(), []);
+		return $this->renderBoardReport($survey);
+	}
+
+	/**
+	 * Pure board-report render (no audit, no persistence) shared by the export
+	 * and the read-only preview pipeline (US-072 AC-2). Theme tokens color the
+	 * report (§10.9); the n≥5 floor still gates every figure.
+	 */
+	public function renderBoardReport(Survey $survey): string
+	{
 		$data = $this->results->resultsFor($survey);
 		$lines = [];
 		$lines[] = 'Survey: ' . $survey->getTitle();
@@ -133,15 +144,27 @@ class ExportService
 				$lines[] = '   ' . implode('  ', array_map('strval', $r));
 			}
 		}
-		return SimplePdfBuilder::fromLines('SurveyCheck board report', $lines);
+		return SimplePdfBuilder::fromLines('SurveyCheck board report', $lines,
+			$this->themes->resolve($survey)['tokens']);
 	}
 
 	/**
 	 * QR poster SVG for a share link (NH-19, US-066): real URL + app name,
 	 * print-ready A4-ish viewBox. All text escaped — the URL is client input.
+	 * The survey's theme colors the poster chrome (§10.9); the QR canvas
+	 * itself stays light in every theme for scannability.
 	 */
-	public function qrPoster(string $url, string $instanceName = 'SurveyCheck'): string
+	public function qrPoster(string $url, string $instanceName = 'SurveyCheck', ?Survey $survey = null): string
 	{
+		$tokens = $survey !== null ? $this->themes->resolve($survey)['tokens'] : null;
+		$t = static function (string $key, string $fallback) use ($tokens): string {
+			$v = is_array($tokens) ? (string)($tokens[$key] ?? '') : '';
+			return preg_match('/^#[0-9a-fA-F]{6}$/', $v) === 1 ? $v : $fallback;
+		};
+		$bg = $t('bg', '#ffffff');
+		$text = $t('text', '#1a1a1a');
+		$muted = $t('muted', '#555f6d');
+		$accent = $t('primary', '#1a1a1a');
 		$qr = $this->qr->svg($url);
 		// reuse the QR lib's own coordinate space — nested <svg> scales it
 		$vb = '0 0 100 100';
@@ -155,18 +178,20 @@ class ExportService
 		return '<?xml version="1.0" encoding="UTF-8"?>'
 			. '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" '
 			. 'font-family="system-ui,-apple-system,sans-serif">'
-			. '<rect width="595" height="842" fill="#ffffff"/>'
-			. '<text x="297" y="90" text-anchor="middle" font-size="34" font-weight="700" fill="#1a1a1a">'
+			. '<rect width="595" height="842" fill="' . $e($bg) . '"/>'
+			. '<rect width="595" height="10" fill="' . $e($accent) . '"/>'
+			. '<text x="297" y="90" text-anchor="middle" font-size="34" font-weight="700" fill="' . $e($text) . '">'
 			. $e($instanceName) . '</text>'
-			. '<text x="297" y="124" text-anchor="middle" font-size="16" fill="#555f6d">'
+			. '<text x="297" y="124" text-anchor="middle" font-size="16" fill="' . $e($muted) . '">'
 			. $e('Scan to open the survey') . '</text>'
 			. '<svg x="97" y="160" width="400" height="400" viewBox="' . $e($vb) . '" preserveAspectRatio="xMidYMid meet">'
+			// The QR canvas stays light in every theme: scannability is functional.
 			. '<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>'
 			. $qrInner . '</svg>'
 			. '<foreignObject x="47" y="600" width="500" height="60">'
-			. '<p xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;font-size:13px;color:#1a1a1a;word-break:break-all;margin:0">'
+			. '<p xmlns="http://www.w3.org/1999/xhtml" style="text-align:center;font-size:13px;color:' . $e($text) . ';word-break:break-all;margin:0">'
 			. $e($url) . '</p></foreignObject>'
-			. '<text x="297" y="800" text-anchor="middle" font-size="11" fill="#9aa5b1">'
+			. '<text x="297" y="800" text-anchor="middle" font-size="11" fill="' . $e($muted) . '">'
 			. $e('Powered by SurveyCheck for Nextcloud') . '</text>'
 			. '</svg>';
 	}

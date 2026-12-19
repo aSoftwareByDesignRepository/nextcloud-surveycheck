@@ -14,12 +14,18 @@ use OCA\SurveyCheck\Db\SvcOptionMapper;
 use OCA\SurveyCheck\Exception\DomainException;
 use OCA\SurveyCheck\Exception\ValidationException;
 use OCA\SurveyCheck\Service\ConfigService;
+use OCA\SurveyCheck\Service\ExportService;
+use OCA\SurveyCheck\Service\LicenseService;
+use OCA\SurveyCheck\Service\MailComposerService;
+use OCA\SurveyCheck\Service\OutboxService;
 use OCA\SurveyCheck\Service\SurveyService;
+use OCA\SurveyCheck\Service\ThemeService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
+use OCP\IURLGenerator;
 use OCP\IUserSession;
 
 /**
@@ -51,6 +57,11 @@ class PreviewApiController extends Controller
 		private readonly QuestionMapper $questions,
 		private readonly SvcOptionMapper $optionMapper,
 		private readonly ConfigService $config,
+		private readonly ThemeService $themes,
+		private readonly MailComposerService $mail,
+		private readonly ExportService $exports,
+		private readonly LicenseService $license,
+		private readonly IURLGenerator $url,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -124,12 +135,50 @@ class PreviewApiController extends Controller
 			}
 
 			$availability = $this->modeAvailability();
+
+			// §10.9/US-072 AC-2: the preview pipeline renders the same theme the
+			// respondent surfaces resolve. In-app mode never gets the theme
+			// (check-shell slate is family law); guest modes do.
+			$theme = $this->themes->resolve($survey);
+
+			// Invitation mail: the real MailComposerService output, not a mock.
+			// Links are inert in the dialog (the JS neutralizes them); the token
+			// is a display placeholder and can never resolve to a participation.
+			$mail = null;
+			if ($mode === 'invited' && $availability['invited']) {
+				$link = $this->url->linkToRouteAbsolute(
+					'surveycheck.public.showInvitation',
+					['token' => 'PREVIEWPREVIEWPREVIEW']);
+				$composed = $this->mail->compose(
+					OutboxService::KIND_INVITE,
+					['survey_id' => (int)$survey->getId(), 'link' => $link],
+					'preview@example.invalid');
+				$mail = ['subject' => $survey->getTitle(), 'html' => $composed['html']];
+			}
+
+			// Board report: same renderer as the export, same license gate as
+			// the export (CAP_REPORTS) — the preview is never a bypass. The
+			// render is pure: no audit row, nothing persisted (US-072 AC-2).
+			$report = ['available' => false, 'reason' => 'license_required'];
+			if ($this->license->allows(LicenseService::CAP_REPORTS)) {
+				$report = [
+					'available' => true,
+					'filename' => 'surveycheck-' . (int)$survey->getId() . '-report.pdf',
+					'pdf_base64' => base64_encode($this->exports->renderBoardReport($survey)),
+				];
+			}
+
 			return new DataResponse(['success' => true, 'preview' => [
 				'read_only' => true,
 				'mode' => $mode,
 				'available' => $availability[$mode],
 				'modes' => $availability,
 				'chrome' => $mode === 'internal' ? 'app' : 'guest',
+				'theme' => $mode === 'internal'
+					? ['source' => 'in_app', 'tokens' => []]
+					: $theme,
+				'mail' => $mail,
+				'report' => $report,
 				'survey' => [
 					'id' => (int)$survey->getId(), 'title' => $survey->getTitle(),
 					'description' => $survey->getDescription(),

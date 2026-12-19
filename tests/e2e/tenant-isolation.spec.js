@@ -71,6 +71,30 @@ test.describe('tenant isolation', () => {
         expect(r.status, `${m} ${p} must be uniform 404, got ${r.status}: ${r.text}`).toBe(404)
       }
 
+      // participation-scoped surfaces: the answer row IS a credential, so an
+      // outsider must not even learn it exists
+      const assign = await api(owner, 'POST', `/surveys/${id}/assignments`, {
+        targets: [{ type: 'user', id: process.env.E2E_USER }], wave: 'full',
+      })
+      expect(assign.status).toBe(200)
+      const mine = await api(owner, 'GET', '/my')
+      const participation = (mine.json.surveys || []).find((x) => x.title.startsWith('E2E isolation'))
+      expect(participation, 'owner assignment exists: ' + mine.text).toBeTruthy()
+      const pid = participation.participation_id
+      for (const [m, p, body] of [
+        ['GET', `/answer/${pid}`, undefined],
+        ['PUT', `/answer/${pid}/draft`, { answers: {} }],
+        ['POST', `/answer/${pid}/submit`, { answers: {}, idem_key: 'outsider' }],
+        ['POST', `/answer/${pid}/suggest`, { question_id: 1, text: 'x' }],
+        ['POST', `/answer/${pid}/decline`, {}],
+      ]) {
+        const r = await api(outsider, m, p, body)
+        expect(r.status, `${m} ${p} must be uniform 404, got ${r.status}: ${r.text}`).toBe(404)
+      }
+      const stillPending = await api(owner, 'GET', `/answer/${pid}`)
+      expect(stillPending.status, 'outsider attempt left the ballot readable by its owner').toBe(200)
+      expect(stillPending.json.answer.status).toBe('pending')
+
       // the outsider's survey list must not contain the owner's survey
       const list = await api(outsider, 'GET', '/surveys')
       expect(list.status).toBe(200)

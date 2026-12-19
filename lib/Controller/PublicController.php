@@ -329,6 +329,20 @@ class PublicController extends Controller
 	#[NoCSRFRequired]
 	public function unsubscribe(string $token): TemplateResponse
 	{
+		// GET never mutates: mail security scanners and previewers fetch every
+		// URL in a message, so a GET that unsubscribes would silently opt people
+		// out. The confirm page is uniform for valid and invalid tokens (no
+		// unsubscribe oracle); the POST below is the only writer.
+		return $this->standalone('guest-unsubscribe-confirm', [
+			'token' => $token,
+			'theme' => ['source' => 'plain', 'tokens' => ThemeService::PRESETS['cloud']],
+		]);
+	}
+
+	#[PublicPage]
+	#[NoCSRFRequired]
+	public function confirmUnsubscribe(string $token): TemplateResponse
+	{
 		// Uniform response whether the token resolves or not — an
 		// unsubscribe oracle must not confirm an address exists.
 		try {
@@ -508,6 +522,8 @@ class PublicController extends Controller
 				'id' => (int)$q->getId(),
 				'ord' => $q->getOrd(),
 				'type' => $type,
+				'section' => $q->getSection(),
+				'section_title' => $q->getSectionTitle(),
 				'title' => $q->getTitle(),
 				'help' => $q->getHelpText(),
 				'required' => $q->getRequired() === 1,

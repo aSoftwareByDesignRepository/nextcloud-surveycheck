@@ -683,6 +683,15 @@
 	font-weight: 600;
 	color: var(--svc-muted, var(--color-text-maxcontrast));
 }
+/* Destructive action inside the disclosure: separated, right-aligned, quiet
+   until the author deliberately opens Advanced. */
+#app-content.svc-app .svc-qedit__danger {
+	display: flex;
+	justify-content: flex-end;
+	margin-top: var(--svc-space-3, 0.75rem);
+	padding-top: var(--svc-space-3, 0.75rem);
+	border-top: 1px solid var(--svc-border, var(--color-border));
+}
 #app-content.svc-app .svc-qedit__check { min-height: 44px; }
 #app-content.svc-app .svc-btn--small {
 	padding: var(--svc-space-1, 0.25rem) var(--svc-space-2, 0.5rem);
@@ -796,4 +805,284 @@
 	body.svc-print-codes .svc-code-slip__small {
 		font-size: 9pt;
 	}
+}
+
+/* === SurveyCheck-owned: likert / scheduling matrix (in-app + preview) ===
+   The standalone guest page loads css/guest.css, which already carries this
+   matrix recipe for its own surfaces. In-app pages and editor previews load
+   app.css instead, so the same recipe exists here for them. Keep the two in
+   step; both are WCAG-AA contrast-gated by the shared tokens. */
+.svc-likert-wrap { overflow-x: auto; }
+.svc-likert { border-collapse: collapse; width: 100%; }
+.svc-likert th,
+.svc-likert td {
+	padding: 8px;
+	text-align: left;
+	border-bottom: 1px solid color-mix(in srgb, var(--svc-muted) 16%, transparent);
+}
+.svc-likert__col { font-size: 0.85rem; color: var(--svc-muted); font-weight: 600; text-align: center; }
+.svc-likert__row { font-weight: 500; }
+.svc-likert__cell { text-align: center; }
+.svc-likert__pick input { width: 20px; height: 20px; accent-color: var(--svc-primary); }
+
+/* Narrow screens turn the matrix into labelled cards; no horizontal scroll trap. */
+@media (max-width: 768.98px) {
+	.svc-likert.svc-table--responsive { display: block; }
+	.svc-likert.svc-table--responsive thead {
+		position: absolute;
+		width: 1px; height: 1px;
+		padding: 0; margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
+	}
+	.svc-likert.svc-table--responsive tbody,
+	.svc-likert.svc-table--responsive tr { display: block; width: 100%; }
+	.svc-likert.svc-table--responsive tr {
+		margin-block-end: var(--svc-space-3, 12px);
+		padding: var(--svc-space-2, 8px);
+		border: 1px solid var(--svc-border, var(--color-border));
+		border-radius: var(--svc-radius-md, 10px);
+	}
+	.svc-likert.svc-table--responsive th,
+	.svc-likert.svc-table--responsive td {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--svc-space-3, 12px);
+		width: 100%;
+		min-height: 44px;
+		padding: var(--svc-space-2, 8px) 0;
+		border-bottom: 0;
+		text-align: start;
+	}
+	.svc-likert.svc-table--responsive th[scope="row"] {
+		display: block;
+		padding-block-end: var(--svc-space-2, 8px);
+		font-weight: 700;
+	}
+	.svc-likert.svc-table--responsive td::before {
+		content: attr(data-label);
+		font-weight: 600;
+		color: var(--svc-muted);
+	}
+	.svc-likert.svc-table--responsive .svc-likert__pick {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.svc-likert.svc-table--responsive .svc-likert__pick input { width: 24px; height: 24px; }
+}
+
+/* === SurveyCheck-owned: section pager (US-003) === */
+.svc-pager {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-2, 8px);
+	margin-block: var(--svc-space-3, 12px) var(--svc-space-2, 8px);
+}
+.svc-pager > .svc-muted { margin-inline-end: auto; }
+.svc-ballot__page[hidden] { display: none; }
+
+/* `hidden` must actually hide even when a component sets its own display
+   (.svc-btn is inline-flex and beat the UA [hidden] rule). */
+[hidden] { display: none !important; }
+
+/* === SurveyCheck-owned: respondent preview dialog (US-006) ===
+   The preview renders the real question rows in the guest or in-app skin
+   inside a dialog; these are the only selectors that describe that skin. */
+.svc-preview-dialog { display: grid; gap: var(--svc-space-3, 12px); }
+.svc-preview-modes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--svc-space-2, 8px);
+}
+.svc-preview-mode {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	min-height: 44px;
+	padding: var(--svc-space-2, 8px) var(--svc-space-3, 12px);
+	border: 1px solid var(--svc-border, var(--color-border));
+	border-radius: var(--svc-radius-md, 10px);
+	background: var(--svc-bg-card, var(--color-main-background));
+	color: var(--svc-text, var(--color-main-text));
+	cursor: pointer;
+	font: inherit;
+	text-align: start;
+}
+.svc-preview-mode[aria-checked="true"] {
+	border-color: var(--svc-primary, var(--color-primary-element));
+	box-shadow: inset 0 0 0 1px var(--svc-primary, var(--color-primary-element));
+}
+.svc-preview-mode--unavailable { opacity: 0.65; }
+.svc-preview-mode__label { font-weight: 600; }
+.svc-preview-mode__state { font-size: var(--svc-fs-sm, 0.875rem); color: var(--svc-muted, var(--color-text-maxcontrast)); }
+.svc-preview-frame {
+	border: 1px solid var(--svc-border, var(--color-border));
+	border-radius: var(--svc-radius-md, 10px);
+	overflow: hidden;
+	background: var(--svc-bg, var(--color-main-background));
+}
+.svc-preview-chrome__bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-2, 8px);
+	padding: var(--svc-space-2, 8px) var(--svc-space-3, 12px);
+	border-bottom: 1px solid var(--svc-border, var(--color-border));
+	background: color-mix(in srgb, var(--svc-primary, var(--color-primary-element)) 6%, transparent);
+}
+.svc-preview-ballot {
+	display: grid;
+	gap: var(--svc-space-3, 12px);
+	padding: var(--svc-space-4, 16px);
+}
+/* Guest-mode previews paint the resolved respondent theme on the ballot only:
+   the surrounding dialog/chrome is in-app and never themed (§10.9). */
+.svc-preview-ballot--themed {
+	background: var(--svc-bg, var(--color-main-background));
+	color: var(--svc-text, var(--color-main-text));
+}
+.svc-preview-ballot .svc-qlist { display: grid; gap: var(--svc-space-3, 12px); }
+.svc-preview-ballot__foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-3, 12px);
+	padding-top: var(--svc-space-2, 8px);
+	border-top: 1px solid var(--svc-border, var(--color-border));
+}
+.svc-preview-unavailable {
+	margin: 0;
+	padding: var(--svc-space-2, 8px) var(--svc-space-3, 12px);
+	background: color-mix(in srgb, var(--svc-warning, #b26a00) 12%, transparent);
+	border-bottom: 1px solid var(--svc-border, var(--color-border));
+	font-weight: 600;
+}
+.svc-preview-suggest {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-2, 8px);
+	margin-block-start: var(--svc-space-2, 8px);
+}
+/* guest-skin typography inside the preview frame (guest.css is not loaded in-app) */
+.svc-preview-frame--guest .svc-guest-title { font-size: 1.35rem; margin: 0; }
+.svc-preview-frame--guest .svc-guest-text { color: var(--svc-muted, var(--color-text-maxcontrast)); margin: 0; }
+/* US-072 AC-2: themed mail + board-report previews inside the same pipeline */
+.svc-preview-extra {
+	display: grid;
+	gap: var(--svc-space-2, 8px);
+	padding: var(--svc-space-3, 12px) var(--svc-space-4, 16px) var(--svc-space-4, 16px);
+	border-top: 1px solid var(--svc-border, var(--color-border));
+}
+.svc-preview-extra__title { margin: 0; font-size: var(--svc-fs-lg, 1.125rem); }
+.svc-preview-mail,
+.svc-preview-report {
+	width: 100%;
+	height: 320px;
+	border: 1px solid var(--svc-border, var(--color-border));
+	border-radius: var(--svc-radius-md, 10px);
+	background: var(--svc-qr-canvas, #ffffff);
+}
+.svc-preview-report { height: 420px; }
+
+/* === SurveyCheck-owned: publish summary + result callouts === */
+.svc-publish-summary {
+	display: grid;
+	grid-template-columns: minmax(9rem, max-content) 1fr;
+	gap: var(--svc-space-1, 4px) var(--svc-space-3, 12px);
+	margin: 0;
+}
+.svc-publish-summary dt {
+	/* NC core pins dl dt at 130px + nowrap + end-align (apps.css); the pin
+	   both clips labels and poisons the grid's max-content sizing. */
+	width: auto;
+	max-width: 100%;
+	padding: 0;
+	text-align: start;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-weight: 600;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+}
+.svc-publish-summary dd { margin: 0; overflow-wrap: anywhere; }
+.svc-publish-warning {
+	padding: var(--svc-space-3, 12px);
+	border-inline-start: 4px solid var(--svc-warning, #b26a00);
+	border-radius: var(--svc-radius-sm, 8px);
+	background: color-mix(in srgb, var(--svc-warning, #b26a00) 10%, transparent);
+}
+.svc-publish-warning ul { margin: var(--svc-space-2, 8px) 0 0; padding-inline-start: var(--svc-space-4, 16px); }
+.svc-result__body { display: grid; gap: var(--svc-space-2, 8px); }
+.svc-result__winner { font-weight: 700; margin: 0; }
+
+/* === SurveyCheck-owned: ballot section pages + progress === */
+.svc-ballot__section {
+	display: grid;
+	gap: var(--svc-space-1, 4px);
+	margin-block: var(--svc-space-4, 16px) var(--svc-space-2, 8px);
+}
+.svc-ballot__section h2 { margin: 0; }
+.svc-ballot__progress {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-2, 8px);
+	margin-block: var(--svc-space-2, 8px);
+}
+.svc-ballot__progress progress { flex: 1 1 12rem; min-height: 12px; }
+
+/* === SurveyCheck-owned: reminders + clone notice + archive toggle === */
+.svc-reminder-copy { display: grid; gap: var(--svc-space-1, 4px); }
+.svc-reminder-state, .svc-reminder-result { margin: 0; }
+.svc-clone-notice { border-inline-start: 4px solid var(--svc-info, var(--color-primary-element)); }
+.svc-archive-toggle { margin-inline-end: var(--svc-space-2, 8px); }
+
+/* Ballot question lists are semantic ordered lists, not bulleted prose
+   (guest.css already resets its own; the in-app and preview lists load this file). */
+#app-content.svc-app .svc-qlist,
+.svc-preview-ballot .svc-qlist {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+/* Section pager headings inherit the app's main text color deliberately. */
+.svc-ballot__section h2 { color: var(--svc-text, var(--color-main-text)); }
+
+/* === SurveyCheck-owned: settings section chip bar (SETTINGS-PAGES-STANDARD) ===
+   One horizontal scroll row; the active section is underlined, never a filled
+   pill (design §3.12 tab row). Only the chip bar may scroll sideways. */
+#app-content.svc-app .svc-settings-nav {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: var(--svc-space-1, 4px);
+	overflow-x: auto;
+	margin: 0 0 var(--svc-space-4, 16px);
+	border-bottom: 1px solid var(--svc-border, var(--color-border));
+}
+#app-content.svc-app .svc-settings-nav__link {
+	flex: 0 0 auto;
+	white-space: nowrap;
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 var(--svc-space-3, 12px);
+	border-bottom: 2px solid transparent;
+	color: var(--svc-muted, var(--color-text-maxcontrast));
+	text-decoration: none;
+	font-weight: 500;
+}
+#app-content.svc-app .svc-settings-nav__link:hover { color: var(--svc-text, var(--color-main-text)); }
+#app-content.svc-app .svc-settings-nav__link.is-active {
+	border-bottom-color: var(--svc-primary, var(--color-primary-element));
+	color: var(--svc-text, var(--color-main-text));
+	font-weight: 600;
 }

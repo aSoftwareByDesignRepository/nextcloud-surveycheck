@@ -23,7 +23,9 @@ return [
 			'requirements' => ['id' => '\d+']],
 		['name' => 'page#moderation', 'url' => '/surveys/{id}/moderation', 'verb' => 'GET',
 			'requirements' => ['id' => '\d+']],
-		['name' => 'page#settings', 'url' => '/settings', 'verb' => 'GET'],
+		['name' => 'page#settingsIndex', 'url' => '/settings', 'verb' => 'GET'],
+		['name' => 'page#settings', 'url' => '/settings/{section}', 'verb' => 'GET',
+			'requirements' => ['section' => \OCA\SurveyCheck\Support\SettingsSectionCatalog::routeRequirement()]],
 		['name' => 'page#answer', 'url' => '/answer/{participationId}', 'verb' => 'GET',
 			'requirements' => ['participationId' => '\d+']],
 
@@ -185,6 +187,8 @@ return [
 		['name' => 'public#voteOneTap', 'url' => '/v/{token}/{optionId}', 'verb' => 'GET',
 			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}', 'optionId' => '[A-Za-z0-9_-]{1,128}']],
 		['name' => 'public#unsubscribe', 'url' => '/u/{token}', 'verb' => 'GET',
+			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}']],
+		['name' => 'public#confirmUnsubscribe', 'url' => '/u/{token}', 'verb' => 'POST',
 			'requirements' => ['token' => '[A-Za-z0-9_-]{20,64}']],
 		['name' => 'public#embedJs', 'url' => '/embed.js', 'verb' => 'GET'],
 

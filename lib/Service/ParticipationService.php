@@ -40,6 +40,8 @@ use OCP\IUserManager;
  */
 class ParticipationService
 {
+	public const MAX_INVITATIONS_PER_CALL = 500;
+
 	/** ref_type values actually written on participation rows (§10.5). */
 	public const CHANNELS = ['assign', 'invite', 'open', 'code'];
 
@@ -329,6 +331,12 @@ class ParticipationService
 	): array {
 		if (!$this->appConfig->getBool('external_invites')) {
 			throw new DomainException('feature_disabled', 'External invitations are disabled on this instance.', 403);
+		}
+		// §11.5: sends are bounded per survey. One call is one author action;
+		// a bigger audience is sent in deliberate batches, so a compromised
+		// author account cannot queue an unbounded mail backlog in one shot.
+		if (count($recipients) > self::MAX_INVITATIONS_PER_CALL) {
+			throw ValidationException::field('recipients', 'too_many');
 		}
 		$now = new \DateTime('now', new \DateTimeZone('UTC'));
 		$created = 0;

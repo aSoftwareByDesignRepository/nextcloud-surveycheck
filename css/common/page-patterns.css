@@ -45,6 +45,17 @@
 #app-content.svc-app .svc-page-stack > *:not(:modal) {
 	margin: 0;
 }
+/* Same reset at the card rule's own specificity: shell-chrome carries
+   #content.app-surveycheck #app-content .svc-card { margin-top } (two IDs),
+   which outranks the single-ID universal reset above — cards stacked
+   directly in a page-stack then double-space (row-gap + margin-top,
+   atlas-rendered-surface card-sibling-margin, nachweischeck dashboard
+   2026-12-10). */
+#content.app-surveycheck #app-content .svc-page-stack > .svc-card,
+#content.app-surveycheck #app-content .svc-page-stack > .svc-section,
+#content.app-surveycheck #app-content .svc-page-stack > .svc-filter-panel {
+	margin-top: 0;
+}
 
 /* ── Two-column page grid (admin stats, side-by-side cards) ─── */
 /* Mobile-first: single column; ≥769px restores 2-col desktop grid */
@@ -261,6 +272,7 @@
 	flex-wrap: wrap;
 	gap: var(--svc-space-2, 0.5rem);
 	align-items: flex-end;
+	justify-content: flex-end;
 	grid-row: span 2;
 }
 

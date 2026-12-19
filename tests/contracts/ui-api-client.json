@@ -34,7 +34,7 @@
      ]
     },
     {
-     "file": "templates/settings.php",
+     "file": "templates/parts/settings/privacy.php",
      "needles": [
       "data-svc-optout-form",
       "data-svc-optout-list"
@@ -72,7 +72,7 @@
      ]
     },
     {
-     "file": "templates/settings.php",
+     "file": "templates/parts/settings/privacy.php",
      "needles": [
       "data-svc-erasure-form"
      ]
@@ -137,11 +137,11 @@
       "svc-access-mode",
       "pickerField('access-groups'",
       "pickerField('access-users'",
-      "access: {"
+      "body.access = {"
      ]
     },
     {
-     "file": "templates/settings.php",
+     "file": "templates/parts/settings/access.php",
      "needles": [
       "data-svc-access-fields"
      ]

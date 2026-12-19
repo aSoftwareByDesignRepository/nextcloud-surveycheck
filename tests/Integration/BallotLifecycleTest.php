@@ -8,6 +8,7 @@ use OCA\SurveyCheck\AppInfo\Application;
 use OCA\SurveyCheck\Db\AnswerMapper;
 use OCA\SurveyCheck\Db\Invitation;
 use OCA\SurveyCheck\Db\InvitationMapper;
+use OCA\SurveyCheck\Db\OutboxMapper;
 use OCA\SurveyCheck\Db\Participation;
 use OCA\SurveyCheck\Db\ParticipationMapper;
 use OCA\SurveyCheck\Db\Question;
@@ -16,6 +17,7 @@ use OCA\SurveyCheck\Db\ResponseMapper;
 use OCA\SurveyCheck\Db\Survey;
 use OCA\SurveyCheck\Db\SurveyMapper;
 use OCA\SurveyCheck\Exception\DomainException;
+use OCA\SurveyCheck\Service\OutboxService;
 use OCA\SurveyCheck\Service\ResultsService;
 use OCA\SurveyCheck\Service\SubmissionContext;
 use OCA\SurveyCheck\Service\SubmissionService;
@@ -212,6 +214,57 @@ final class BallotLifecycleTest extends TestCase
 		self::assertSame(5, $results['n']);
 		self::assertSame(['under_floor' => true, 'n' => null, 'type' => 'nps'],
 			$results['per_question'][(int)$this->question->getId()]);
+	}
+
+	public function testUS009AnonymousSurveyNeverQueuesACopyOfAnswers(): void
+	{
+		$this->survey->setSendCopy(1);
+		$this->container->get(SurveyMapper::class)->update($this->survey);
+		$inv = $this->invitation();
+		$ctx = new SubmissionContext(invitation: $inv, respondentKey: 'em:' . $inv->getEmail(),
+			credentialHash: $inv->getTokenHash());
+		$result = $this->submit($ctx, 8, 'receipt-anon');
+		self::assertFalse($this->container->get(OutboxMapper::class)
+			->existsByDedupeKey('receipt:' . $result['response_id']));
+	}
+
+	public function testUS009ConfidentialReceiptQueuesACopyToTheInvitee(): void
+	{
+		$this->survey->setTier('confidential');
+		$this->survey->setSendCopy(1);
+		$this->container->get(SurveyMapper::class)->update($this->survey);
+		$inv = $this->invitation();
+		$ctx = new SubmissionContext(invitation: $inv, respondentKey: 'em:' . $inv->getEmail(),
+			credentialHash: $inv->getTokenHash());
+		$result = $this->submit($ctx, 8, 'receipt-confidential');
+		$outbox = $this->container->get(OutboxMapper::class);
+		$key = 'receipt:' . $result['response_id'];
+		self::assertTrue($outbox->existsByDedupeKey($key));
+		$row = null;
+		foreach ($outbox->listDue(new \DateTime('now', new \DateTimeZone('UTC')), 200) as $candidate) {
+			if ($candidate->getDedupeKey() === $key) { $row = $candidate; }
+		}
+		self::assertNotNull($row);
+		self::assertSame(OutboxService::KIND_RECEIPT, $row->getKind());
+		self::assertSame('respondent@example.invalid', $row->getToEmail());
+		$payload = json_decode($row->getPayloadJson(), true);
+		self::assertStringContainsString('How was your experience?', (string)$payload['body']);
+		self::assertStringNotContainsString('respondent@example.invalid', (string)$payload['body']);
+	}
+
+	private function invitation(): Invitation
+	{
+		$inv = new Invitation();
+		$inv->setSurveyId((int)$this->survey->getId());
+		$inv->setEmail('respondent@example.invalid');
+		$inv->setEmailNorm('respondent@example.invalid');
+		$inv->setTokenHash(hash('sha256', random_bytes(32)));
+		$inv->setStatus('sent');
+		$inv->setWave('full');
+		$inv->setRemindedCount(0);
+		$inv->setCreatedBy('surveycheck-test');
+		$inv->setCreatedAt(new \DateTime());
+		return $this->container->get(InvitationMapper::class)->insert($inv);
 	}
 
 	private function submit(SubmissionContext $ctx, int $score, string $key): array

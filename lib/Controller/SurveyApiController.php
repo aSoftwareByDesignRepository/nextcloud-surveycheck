@@ -33,8 +33,11 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IGroupManager;
+use OCP\IDBConnection;
 use OCP\IRequest;
 use OCP\IURLGenerator;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use OCP\IUserSession;
 
 /**
@@ -70,6 +73,8 @@ class SurveyApiController extends Controller
 		private readonly IURLGenerator $urlGenerator,
 		private readonly \OCA\SurveyCheck\Service\TokenService $tokens,
 		private readonly \OCP\Defaults $defaults,
+		private readonly IDBConnection $db,
+		private readonly ILockingProvider $lockProvider,
 		private readonly \OCA\SurveyCheck\Service\TemplateService $templates,
 		private readonly \OCA\SurveyCheck\Service\RoleService $roles,
 		private readonly IGroupManager $groupManager,
@@ -332,9 +337,6 @@ class SurveyApiController extends Controller
 	{
 		try {
 			$s = $this->surveys->findForUser($id, $this->uid(), 'manager');
-			if ($this->license->atLinkCap()) {
-				throw new DomainException('license_required', 'Free tier allows one concurrent share link — upgrade for more.', 403);
-			}
 			$domains = [];
 			$raw = $this->request->getParam('allowed_domains', []);
 			if (is_array($raw) && $raw !== []) {
@@ -352,9 +354,42 @@ class SurveyApiController extends Controller
 			if ($expStr !== '') {
 				$expires = new \DateTime($expStr, new \DateTimeZone('UTC'));
 			}
-			$link = $this->participation->createShareLink(
-				$s, $this->strParam('label', '') ?: null, $expires, $domains,
-				$this->boolParam('kiosk'), $this->uid());
+			// The cap is instance-wide, so a per-survey row lock is not enough:
+			// serialize the check with the insert. Without this, N parallel
+			// creates all see "0 live links" and overshoot the cap (proven
+			// under 5-way concurrency). Bounded wait, then an honest 503.
+			$lock = 'svc.link-cap';
+			$acquired = false;
+			for ($i = 0; $i < 40 && !$acquired; $i++) {
+				try {
+					$this->lockProvider->acquireLock($lock, ILockingProvider::LOCK_EXCLUSIVE, 'share link cap');
+					$acquired = true;
+				} catch (LockedException) {
+					usleep(25000);
+				}
+			}
+			if (!$acquired) {
+				throw new DomainException('busy', 'Another share link is being created — try again in a moment.', 503);
+			}
+			try {
+				if ($this->license->atLinkCap()) {
+					throw new DomainException('license_required', 'Free tier allows one concurrent share link — upgrade for more.', 403);
+				}
+				// One transaction: a failing audit append must never leave a
+				// created link behind an error response.
+				$this->db->beginTransaction();
+				try {
+					$link = $this->participation->createShareLink(
+						$s, $this->strParam('label', '') ?: null, $expires, $domains,
+						$this->boolParam('kiosk'), $this->uid());
+					$this->db->commit();
+				} catch (\Throwable $e) {
+					$this->db->rollBack();
+					throw $e;
+				}
+			} finally {
+				$this->lockProvider->releaseLock($lock, ILockingProvider::LOCK_EXCLUSIVE);
+			}
 			// The raw token is returned exactly once — it is never stored
 			// readable and never appears in list endpoints.
 			return new DataResponse(['success' => true, 'link_id' => $link['id'],
@@ -408,7 +443,7 @@ class SurveyApiController extends Controller
 				throw ValidationException::field('url', 'url_invalid');
 			}
 			return new DataDownloadResponse(
-				$this->exports->qrPoster($url, $this->defaults->getName()),
+				$this->exports->qrPoster($url, $this->defaults->getName(), $s),
 				'surveycheck-' . $id . '-poster.svg', 'image/svg+xml');
 		} catch (\Throwable $e) {
 			return $this->fail($e);

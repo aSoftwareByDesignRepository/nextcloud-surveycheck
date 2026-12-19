@@ -29,7 +29,7 @@ include __DIR__ . '/common/page-start.php';
 
 			<section class="svc-panel" aria-labelledby="svc-part-inv-title">
 				<h2 id="svc-part-inv-title"><?php p($l->t('Email invitations')); ?></h2>
-				<p class="svc-muted"><?php p($l->t('One address per line. Invited guests get a personal one-time link.')); ?></p>
+				<p class="svc-muted"><?php p($l->t('One address per line, up to 500 per batch. Invited guests get a personal one-time link.')); ?></p>
 				<div class="svc-form-grid">
 					<div class="svc-field">
 						<label for="svc-inv-emails"><?php p($l->t('Recipients')); ?></label>
@@ -66,9 +66,9 @@ include __DIR__ . '/common/page-start.php';
 				<h2 id="svc-part-codes-title"><?php p($l->t('Voting codes')); ?></h2>
 				<p class="svc-muted"><?php p($l->t('Printed codes for the code-entry page. Codes are shown once — copy them now.')); ?></p>
 				<div class="svc-form-row">
-					<label class="svc-sr-only" for="svc-codes-count"><?php p($l->t('How many codes')); ?></label>
+					<label class="svc-label" for="svc-codes-count"><?php p($l->t('How many codes')); ?></label>
 					<input id="svc-codes-count" class="svc-input svc-input--num" type="number" min="1" max="10000" value="10" data-svc-codes-count>
-					<button type="button" class="svc-btn" data-svc-codes-mint><?php p($l->t('Mint codes')); ?></button>
+					<button type="button" class="svc-btn svc-btn--secondary" data-svc-codes-mint><?php p($l->t('Mint codes')); ?></button>
 				</div>
 				<div class="svc-code-output" data-svc-codes-out hidden>
 					<div class="svc-field">
@@ -89,6 +89,11 @@ include __DIR__ . '/common/page-start.php';
 
 			<section class="svc-panel" aria-labelledby="svc-part-table-title">
 				<h2 id="svc-part-table-title"><?php p($l->t('Participants')); ?></h2>
+				<div class="svc-quick-filters" data-svc-matrix-filters-wrap hidden>
+					<span class="svc-quick-filters__label"><?php p($l->t('Show')); ?></span>
+					<div class="svc-filter-bar" data-svc-matrix-filters role="radiogroup"
+						aria-label="<?php p($l->t('Filter participants')); ?>"></div>
+				</div>
 				<div data-svc-matrix-table></div>
 				<p class="svc-muted" data-svc-matrix-empty hidden><?php p($l->t('Nobody yet — share a link or send invitations.')); ?></p>
 			</section>

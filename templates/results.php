@@ -11,6 +11,9 @@ include __DIR__ . '/common/page-start.php';
 		<div data-svc-results data-svc-survey-id="<?php p((string)$_['surveyId']); ?>">
 			<section class="svc-stat-strip" data-svc-turnout aria-label="<?php p($l->t('Participation')); ?>"></section>
 			<ol class="svc-qlist" data-svc-results-list></ol>
+			<p class="svc-empty" data-svc-results-empty hidden>
+				<?php p($l->t('Waiting for the first responses. Aggregates appear here as soon as answers arrive.')); ?>
+			</p>
 			<section class="svc-section" data-svc-pool hidden
 				aria-label="<?php p($l->t('Suggestion pool')); ?>">
 				<div class="svc-list-head">

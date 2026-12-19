@@ -18,13 +18,27 @@ use OCA\SurveyCheck\Service\QrSheetService;
 use OCA\SurveyCheck\Service\QuestionTypeRegistry;
 use OCA\SurveyCheck\Service\ResultsService;
 use OCA\SurveyCheck\Service\SanitizeService;
+use OCA\SurveyCheck\Service\ThemeService;
 use PHPUnit\Framework\TestCase;
 
 final class ExportServiceTest extends TestCase
 {
+	private const NIGHT = [
+		'bg' => '#0b1220', 'surface' => '#131c30', 'text' => '#f4f7fb',
+		'muted' => '#b8c4d6', 'primary' => '#7ab3ff', 'on_primary' => '#0b1220',
+		'border' => '#2a3a57', 'accent' => '#7ab3ff', 'danger' => '#ff8a8a',
+		'danger_text' => '#0b1220', 'radius' => '10px', 'font' => 'system',
+	];
+
 	private function service(?ResultsService $results = null,
-		?QuestionMapper $questions = null): ExportService
+		?QuestionMapper $questions = null,
+		?ThemeService $themes = null,
+		?AuditService $audit = null): ExportService
 	{
+		if ($themes === null) {
+			$themes = $this->createMock(ThemeService::class);
+			$themes->method('resolve')->willReturn(['source' => 'preset:night', 'tokens' => self::NIGHT]);
+		}
 		return new ExportService(
 			$results ?? $this->createMock(ResultsService::class),
 			$questions ?? $this->createMock(QuestionMapper::class),
@@ -35,7 +49,8 @@ final class ExportServiceTest extends TestCase
 			new CsvExportBuilder(new SanitizeService()),
 			new OdsBuilder(new SanitizeService()),
 			new QrSheetService(),
-			$this->createMock(AuditService::class));
+			$audit ?? $this->createMock(AuditService::class),
+			$themes);
 	}
 
 	public function testQrPosterEscapesClientSuppliedUrlAndName(): void
@@ -52,6 +67,67 @@ final class ExportServiceTest extends TestCase
 		$svg = $this->service()->qrPoster('https://example/s/abc', 'X');
 		self::assertStringContainsString('https://example/s/abc', $svg);
 		self::assertStringContainsString('<svg xmlns=', $svg);
+	}
+
+	public function testQrPosterUsesTheSurveyThemeButKeepsTheQrCanvasLight(): void
+	{
+		$s = new Survey();
+		$s->setId(7);
+		$svg = $this->service()->qrPoster('https://example/s/abc', 'X', $s);
+		self::assertStringContainsString('fill="#0b1220"', $svg, 'theme background');
+		self::assertStringContainsString('fill="#f4f7fb"', $svg, 'theme text');
+		self::assertStringContainsString('fill="#ffffff"', $svg, 'QR canvas stays light');
+	}
+
+	public function testBoardReportRendersWithTheSurveyTheme(): void
+	{
+		$results = $this->createMock(ResultsService::class);
+		$results->method('resultsFor')->willReturn([
+			'under_floor' => true, 'n' => null, 'per_question' => [], 'questions' => [],
+			'turnout' => ['answered' => 0, 'assigned' => 0, 'participation_pct' => null, 'quorum_met' => null],
+		]);
+		$questions = $this->createMock(QuestionMapper::class);
+		$questions->method('listForSurvey')->willReturn([]);
+		$s = new Survey();
+		$s->setId(1);
+		$s->setTitle('Pulse');
+		$pdf = $this->service($results, $questions)->renderBoardReport($s);
+		self::assertStringStartsWith('%PDF-', $pdf);
+		self::assertStringContainsString('0.957 0.969 0.984 rg', $pdf); // text #f4f7fb
+	}
+
+	public function testPreviewReportRenderWritesNoAuditRow(): void
+	{
+		$results = $this->createMock(ResultsService::class);
+		$results->method('resultsFor')->willReturn([
+			'under_floor' => true, 'n' => null, 'per_question' => [], 'questions' => [],
+			'turnout' => ['answered' => 0, 'assigned' => 0, 'participation_pct' => null, 'quorum_met' => null],
+		]);
+		$questions = $this->createMock(QuestionMapper::class);
+		$questions->method('listForSurvey')->willReturn([]);
+		$audit = $this->createMock(AuditService::class);
+		$audit->expects($this->never())->method('record');
+		$s = new Survey();
+		$s->setId(1);
+		$s->setTitle('Pulse');
+		$this->service($results, $questions, null, $audit)->renderBoardReport($s);
+	}
+
+	public function testRealExportStillWritesTheAuditRow(): void
+	{
+		$results = $this->createMock(ResultsService::class);
+		$results->method('resultsFor')->willReturn([
+			'under_floor' => true, 'n' => null, 'per_question' => [], 'questions' => [],
+			'turnout' => ['answered' => 0, 'assigned' => 0, 'participation_pct' => null, 'quorum_met' => null],
+		]);
+		$questions = $this->createMock(QuestionMapper::class);
+		$questions->method('listForSurvey')->willReturn([]);
+		$audit = $this->createMock(AuditService::class);
+		$audit->expects($this->once())->method('record')->with('export.pdf', 'owner', 1, []);
+		$s = new Survey();
+		$s->setId(1);
+		$s->setTitle('Pulse');
+		$this->service($results, $questions, null, $audit)->boardReportPdf($s, 'owner');
 	}
 
 	public function testUnderFloorCsvNeverListsQuestions(): void

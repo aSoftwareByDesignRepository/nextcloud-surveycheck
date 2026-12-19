@@ -12,6 +12,9 @@ include __DIR__ . '/common/page-start.php';
 		<section aria-labelledby="svc-todo-title">
 			<h2 id="svc-todo-title"><?php p($l->t('Waiting for your answer')); ?></h2>
 			<ul class="svc-card-stack" data-svc-todo-list></ul>
+			<p class="svc-empty" data-svc-todo-empty hidden>
+				<?php p($l->t('Nothing assigned to you right now. Surveys assigned to you appear here with a due date.')); ?>
+			</p>
 		</section>
 		<section aria-labelledby="svc-mine-title">
 			<header class="svc-list-head">
@@ -25,6 +28,11 @@ include __DIR__ . '/common/page-start.php';
 					</button>
 				</div>
 			</header>
+			<div class="svc-quick-filters" data-svc-survey-filters-wrap hidden>
+				<span class="svc-quick-filters__label"><?php p($l->t('Show')); ?></span>
+				<div class="svc-filter-bar" data-svc-survey-filters role="radiogroup"
+					aria-label="<?php p($l->t('Filter surveys')); ?>"></div>
+			</div>
 			<ul class="svc-card-stack" data-svc-survey-list></ul>
 			<p class="svc-empty" data-svc-survey-empty hidden>
 				<?php p($l->t('No surveys yet. Create your first one.')); ?>

@@ -13,6 +13,7 @@
  *   npx playwright test -c e2e/playwright.screenshot-matrix.config.mjs
  */
 import { test, expect } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -144,6 +145,12 @@ async function seedSurvey(page, browser) {
       await guest.locator('textarea[name^="answers["]').first().fill(`Matrix response ${i}: clearer ownership and faster feedback.`)
       const rating = guest.locator('input[type="radio"][value="4"]').first()
       if (await rating.count()) { await rating.check().catch(() => {}) }
+      // US-003: multi-section ballots page one section at a time, so the
+      // submit control only exists on the last page.
+      const nextSection = guest.getByRole('button', { name: 'Next section' })
+      for (let guard = 0; guard < 20 && await nextSection.isVisible(); guard++) {
+        await nextSection.click()
+      }
       await guest.waitForTimeout(2600) // server-side human time-on-form floor
       await guest.locator('button[type="submit"], input[type="submit"]').first().click()
       await expect(guest.locator('body')).toContainText(/thank|submitted|received|danke/i, { timeout: 15000 })
@@ -160,9 +167,12 @@ async function seedSurvey(page, browser) {
 }
 
 async function cleanup(page) {
-  if (seed.surveyId) {
-    await api(page, 'DELETE', `/surveys/${seed.surveyId}`)
-  }
+  if (!seed.surveyId) { return }
+  const result = await api(page, 'DELETE', `/surveys/${seed.surveyId}`)
+  console.log(`[matrix] cleanup survey ${seed.surveyId} → ${result.status}`)
+  // A leaked fixture eats the free tier's single share-link slot and breaks
+  // every later run on the shared instance — never fail silently.
+  expect([200, 404], `matrix fixture cleanup: ${result.status} ${result.text}`).toContain(result.status)
 }
 
 function resolvePath(path) {
@@ -272,12 +282,14 @@ test.describe('SurveyCheck screenshot matrix', () => {
   test('captures every declared cell', async ({ page, browser }) => {
     test.skip(!process.env.E2E_USER || !process.env.E2E_PASS, 'E2E_USER/E2E_PASS not configured')
     await login(page)
-    await seedSurvey(page, browser)
     mkdirSync(OUT, { recursive: true })
 
     try {
+      await seedSurvey(page, browser)
       const guestCtx = await browser.newContext()
       const guestPage = await guestCtx.newPage()
+      const axeFindings = []
+      const axeExcluded = []
       try {
         for (const theme of ['light', 'dark']) {
           for (const { surface, state, vp } of matrixCells(theme)) {
@@ -288,15 +300,79 @@ test.describe('SurveyCheck screenshot matrix', () => {
             const name = shotName(surface, state, vp, theme)
             console.log(`[matrix] ${name}.png`)
             await shot(target, name, vp.height)
+            // WCAG 2.1 AA per surface × viewport × theme, not just one page.
+            // Nextcloud CORE header violations are out of this app's ownership
+            // (e.g. #unified-search-trigger carries aria-expanded on a bare div);
+            // they are recorded in the manifest, never silently dropped.
+            const scan = await new AxeBuilder({ page: target })
+              .withTags(['wcag2a', 'wcag2aa']).analyze()
+            for (const v of scan.violations) {
+              for (const n of v.nodes) {
+                const inCoreHeader = await target.evaluate((sel) => {
+                  try {
+                    const el = document.querySelector(sel)
+                    return !!(el && el.closest('#header'))
+                  } catch { return false }
+                }, n.target[0])
+                const label = `${name}: ${v.id} ${n.target.join(' ')} :: ${n.html.slice(0, 160)} :: ${(v.failureSummary || '').replace(/\n/g, ' ').slice(0, 260)}`
+                if (inCoreHeader) { axeExcluded.push(label) } else { axeFindings.push(label) }
+              }
+            }
           }
+        }
+        // MH-27 visual row: the guest ballot rendered in an org theme,
+        // scanned exactly like every default-theme cell. Themes never touch
+        // the in-app admin UI, so only guest cells are added.
+        const theme = must(await api(page, 'POST', '/themes', {
+          name: 'ATLAS themed ' + RUN,
+          tokens: {
+            bg: '#0b1220', surface: '#131c30', text: '#f4f7fb', muted: '#b8c4d6',
+            primary: '#7ab3ff', on_primary: '#0b1220', border: '#2a3a57',
+            accent: '#7ab3ff', danger: '#ff8a8a', danger_text: '#0b1220',
+            radius: '10px', font: 'system',
+          },
+        }), 'create theme')
+        try {
+          must(await api(page, 'PUT', `/surveys/${seed.surveyId}`, { theme_id: theme.id }), 'set survey theme')
+          for (const vp of MANIFEST.viewports.filter((v) => v.name !== 'tablet')) {
+            await guestPage.setViewportSize({ width: vp.width, height: vp.height })
+            await guestPage.goto(seed.shareUrl)
+            await applyTheme(guestPage, 'light')
+            const name = `svc-guest-ballot-themed-${vp.name}`
+            console.log(`[matrix] ${name}.png`)
+            await shot(guestPage, name, vp.height)
+            written.push({ surface: 'guest-ballot-themed', state: 'populated', viewport: vp.name, theme: 'light' })
+            const scan = await new AxeBuilder({ page: guestPage })
+              .withTags(['wcag2a', 'wcag2aa']).analyze()
+            for (const v of scan.violations) {
+              for (const n of v.nodes) {
+                const inCoreHeader = await guestPage.evaluate((sel) => {
+                  try {
+                    const el = document.querySelector(sel)
+                    return !!(el && el.closest('#header'))
+                  } catch { return false }
+                }, n.target[0])
+                const label = `${name}: ${v.id} ${n.target.join(' ')}`
+                if (inCoreHeader) { axeExcluded.push(label) } else { axeFindings.push(label) }
+              }
+            }
+          }
+        } finally {
+          await api(page, 'DELETE', `/themes/${theme.id}`)
         }
       } finally {
         await guestCtx.close()
       }
+      expect(axeFindings, axeFindings.join('\n')).toEqual([])
       writeFileSync(join(OUT, '_screenshot-matrix-manifest.json'), JSON.stringify({
         app: 'surveycheck',
         generatedAt: new Date().toISOString(),
         cells: written,
+        axe: {
+          scanned: written.length,
+          appViolations: axeFindings,
+          coreHeaderExcluded: axeExcluded,
+        },
       }, null, 2) + '\n')
     } finally {
       await cleanup(page)

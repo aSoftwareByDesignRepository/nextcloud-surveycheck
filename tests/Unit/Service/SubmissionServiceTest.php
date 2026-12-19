@@ -374,6 +374,28 @@ final class SubmissionServiceTest extends TestCase
 		self::assertSame(['response_id' => 42, 'amended' => false, 'replayed' => false], $result);
 	}
 
+	public function testSkippedOptionalTextPostsAnEmptyShellAndIsTreatedAsUnanswered(): void
+	{
+		// A blank optional control still posts (text: '', date: '', dropdown: '').
+		// That must be "not answered", never an invalid-answer rejection.
+		$question = $this->question(11, 'text_short', 0, '{}');
+		$db = $this->createMock(IDBConnection::class);
+		$db->expects(self::once())->method('commit');
+		$this->dependency(SurveyMapper::class)->method('findForUpdate')->willReturn($this->openSurvey());
+		$this->dependency(SurveyMapper::class)->method('recordResponse')->willReturn(1);
+		$this->dependency(QuestionMapper::class)->method('listForSurvey')->willReturn([$question]);
+		$this->dependency(ResponseMapper::class)->expects(self::once())->method('insert')->willReturnCallback(static function ($response) {
+			$response->setId(43);
+			return $response;
+		});
+		$this->dependency(AnswerMapper::class)->expects(self::never())->method('insert');
+		$this->dependency(ParticipationMapper::class)->expects(self::once())->method('insert');
+		$result = $this->service($db, $this->createMock(IdempotencyService::class), null, $this->realTypes())
+			->submit($this->openSurvey(), [11 => ['text' => '']], null,
+				new SubmissionContext(openLinkKey: 'a:ballot', shareLinkId: 3, credentialHash: 'link'));
+		self::assertSame(43, $result['response_id']);
+	}
+
 	public function testSuggestChoiceRejectsAnOptionOutsideTheApprovedPoolBeforeWriting(): void
 	{
 		$question = $this->question(11, 'suggest_choice', 1, '{"suggest":{"vote_mode":"multi"}}');
@@ -434,6 +456,8 @@ final class SubmissionServiceTest extends TestCase
 			$this->dependency(VotingCodeService::class),
 			$this->dependency(AuditService::class),
 			$this->dependency(SurveyService::class),
+			$this->dependency(\OCA\SurveyCheck\Service\OutboxService::class),
+			$this->dependency(\OCP\IUserManager::class),
 		);
 	}
 }

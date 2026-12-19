@@ -31,6 +31,8 @@ use OCA\SurveyCheck\Trigger\AudienceResolverRegistry;
 class TriggerService
 {
 	private const DEFAULT_CAP = 500;
+	/** Hard ceiling: the owner may configure the fan-out cap, never above this. */
+	private const MAX_CAP = 1000;
 
 	public function __construct(
 		private readonly TriggerMapper $triggers,
@@ -156,7 +158,7 @@ class TriggerService
 	{
 		$config = json_decode((string)$trigger->getConfigJson(), true) ?: [];
 		$payload = json_decode((string)$event->getPayloadJson(), true) ?: [];
-		$cap = max(1, (int)($config['cap'] ?? self::DEFAULT_CAP));
+		$cap = min(self::MAX_CAP, max(1, (int)($config['cap'] ?? self::DEFAULT_CAP)));
 
 		// Trigger fan-out is an action boundary, not a UI hint: a dropped
 		// license or a non-open survey must never mail external respondents.

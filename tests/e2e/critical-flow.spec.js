@@ -123,6 +123,166 @@ test.describe('critical flow: create → publish → guest ballot → results', 
     }
   })
 
+  test('sections page one at a time with progress on the guest ballot', async ({ page, browser }) => {
+    test.setTimeout(120000)
+    await login(page)
+    const created = await api(page, 'POST', '/surveys', { title: 'E2E sections ' + Date.now() })
+    expect(created.status, 'create survey: ' + created.text).toBe(200)
+    const surveyId = created.json.survey.id
+    try {
+      const qs = await api(page, 'PUT', `/surveys/${surveyId}/questions`, {
+        questions: [
+          { title: 'Section one first', type: 'text_short', required: true, section: 1, section_title: 'Alpha', payload: {} },
+          { title: 'Section one second', type: 'text_short', required: false, section: 1, section_title: 'Alpha', payload: {} },
+          { title: 'Section two only', type: 'text_short', required: true, section: 2, section_title: 'Beta', payload: {} },
+        ],
+      })
+      expect(qs.status, 'save questions: ' + qs.text).toBe(200)
+      expect((await api(page, 'POST', `/surveys/${surveyId}/publish`)).status).toBe(200)
+      const link = await api(page, 'POST', `/surveys/${surveyId}/sharelinks`, { label: 'sections' })
+      const rawToken = String(link.json.url).split('/s/')[1]
+
+      const guestCtx = await browser.newContext()
+      const guest = await guestCtx.newPage()
+      try {
+        await guest.goto('/apps/surveycheck/s/' + rawToken)
+        // Page 1: only section Alpha is visible, progress says 1 of 2.
+        await expect(guest.getByRole('heading', { name: 'Alpha' })).toBeVisible({ timeout: 10000 })
+        await expect(guest.getByText('Section one first')).toBeVisible()
+        await expect(guest.getByText('Section two only')).toBeHidden()
+        await expect(guest.getByRole('navigation', { name: 'Sections' })
+          .getByText('Section 1 of 2')).toBeVisible()
+        // Submit is not offered before the last page.
+        await expect(guest.locator('button[type="submit"]')).toBeHidden()
+        // Required field on this page blocks Next.
+        await guest.getByRole('button', { name: 'Next section' }).click()
+        await expect(guest.getByRole('heading', { name: 'Alpha' })).toBeVisible()
+        await guest.locator('input[name^="answers["]').first().fill('answer one')
+        await guest.getByRole('button', { name: 'Next section' }).click()
+        // Page 2: Beta only, submit now offered; Back returns to Alpha.
+        await expect(guest.getByRole('heading', { name: 'Beta' })).toBeVisible()
+        await expect(guest.getByText('Section two only')).toBeVisible()
+        await expect(guest.getByText('Section one first')).toBeHidden()
+        await expect(guest.locator('button[type="submit"]')).toBeVisible()
+        await guest.getByRole('button', { name: 'Back' }).click()
+        await expect(guest.getByText('Section one first')).toBeVisible()
+        await guest.getByRole('button', { name: 'Next section' }).click()
+        await guest.locator('input[name^="answers["]').last().fill('answer two')
+        await guest.waitForTimeout(2600)
+        await guest.locator('button[type="submit"]').click()
+        await expect(guest.locator('body')).toContainText(/thank|submitted|received/i, { timeout: 15000 })
+      } finally {
+        await guestCtx.close()
+      }
+    } finally {
+      await api(page, 'DELETE', `/surveys/${surveyId}`)
+    }
+  })
+
+  test('in-app ballot pages sections and keeps the primary action singular', async ({ page }) => {
+    test.setTimeout(120000)
+    await login(page)
+    const created = await api(page, 'POST', '/surveys', { title: 'E2E in-app sections ' + Date.now() })
+    expect(created.status, 'create survey: ' + created.text).toBe(200)
+    const surveyId = created.json.survey.id
+    try {
+      const qs = await api(page, 'PUT', `/surveys/${surveyId}/questions`, {
+        questions: [
+          { title: 'In-app alpha', type: 'text_short', required: true, section: 1, section_title: 'Alpha', payload: {} },
+          { title: 'In-app beta', type: 'text_short', required: true, section: 2, section_title: 'Beta', payload: {} },
+        ],
+      })
+      expect(qs.status, 'save questions: ' + qs.text).toBe(200)
+      // US-024: participants may see results after submitting when the survey says so.
+      const vis = await api(page, 'PUT', `/surveys/${surveyId}`, { results_visibility: 'participants' })
+      expect(vis.status, 'set visibility: ' + vis.text).toBe(200)
+      expect((await api(page, 'POST', `/surveys/${surveyId}/publish`)).status).toBe(200)
+      const assign = await api(page, 'POST', `/surveys/${surveyId}/assignments`, {
+        targets: [{ type: 'user', id: process.env.E2E_USER }], wave: 'full',
+      })
+      expect(assign.status, 'assign: ' + assign.text).toBe(200)
+      const mine = await api(page, 'GET', '/my')
+      const row = (mine.json.surveys || []).find((x) => x.title.startsWith('E2E in-app sections'))
+      expect(row, 'assignment visible in my list: ' + mine.text).toBeTruthy()
+
+      await page.goto('/apps/surveycheck/answer/' + row.participation_id)
+      await expect(page.getByRole('heading', { name: 'Alpha' })).toBeVisible({ timeout: 15000 })
+      await expect(page.getByText('In-app beta')).toBeHidden()
+      await expect(page.getByRole('button', { name: 'Submit response' })).toBeHidden()
+      // Next refuses while a required question on this page is empty.
+      await page.getByRole('button', { name: 'Next section' }).click()
+      await expect(page.getByRole('heading', { name: 'Alpha' })).toBeVisible()
+      await page.locator('li.svc-q input[type="text"]').first().fill('alpha answer')
+      // US-023: a server draft survives a reload for identified/confidential.
+      await page.getByRole('button', { name: 'Save draft' }).click()
+      await expect(page.locator('#svc-toasts').getByText('Draft saved.')).toBeVisible()
+      await page.reload()
+      await expect(page.locator('li.svc-q input[type="text"]').first()).toHaveValue('alpha answer')
+      await page.getByRole('button', { name: 'Next section' }).click()
+      await expect(page.getByRole('heading', { name: 'Beta' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Submit response' })).toBeVisible()
+      await page.locator('li.svc-q input[type="text"]').last().fill('beta answer')
+      await page.getByRole('button', { name: 'Submit response' }).click()
+      await expect(page.getByText(/Thank you/)).toBeVisible({ timeout: 15000 })
+      await expect(page.getByRole('link', { name: 'See the results' })).toBeVisible()
+    } finally {
+      await api(page, 'DELETE', `/surveys/${surveyId}`)
+    }
+  })
+
+  test('voting code: ballot once, then one uniform used-or-invalid response', async ({ page, browser }) => {
+    test.setTimeout(120000)
+    await login(page)
+    const created = await api(page, 'POST', '/surveys', { title: 'E2E voting code ' + Date.now() })
+    expect(created.status, 'create survey: ' + created.text).toBe(200)
+    const surveyId = created.json.survey.id
+    try {
+      const qs = await api(page, 'PUT', `/surveys/${surveyId}/questions`, {
+        questions: [{ title: 'Code ballot question', type: 'text_short', required: true, payload: {} }],
+      })
+      expect(qs.status, 'save questions: ' + qs.text).toBe(200)
+      expect((await api(page, 'POST', `/surveys/${surveyId}/publish`)).status).toBe(200)
+      const link = await api(page, 'POST', `/surveys/${surveyId}/sharelinks`, { label: 'codes' })
+      expect(link.status, 'share link: ' + link.text).toBe(200)
+      const codeEntryUrl = String(link.json.url).replace(/\/s\/([^/]+)$/, '/c/$1')
+      const mint = await api(page, 'POST', `/surveys/${surveyId}/votecodes`, { count: 1 })
+      expect(mint.status, 'mint codes: ' + mint.text).toBe(200)
+      const code = mint.json.codes[0]
+      expect(code).toBeTruthy()
+
+      const guestCtx = await browser.newContext()
+      const guest = await guestCtx.newPage()
+      try {
+        await guest.goto(codeEntryUrl)
+        await guest.locator('#svc-code').fill(code)
+        // the code-entry form carries the same time-on-form bot floor
+        await guest.waitForTimeout(2600)
+        await guest.getByRole('button', { name: /submit/i }).click()
+        // the ballot renders in the same form once the code resolves
+        await expect(guest.getByText('Code ballot question')).toBeVisible({ timeout: 15000 })
+        await guest.locator('input[name^="answers["]').first().fill('code answer')
+        await guest.waitForTimeout(2600)
+        await guest.getByRole('button', { name: /submit/i }).click()
+        await expect(guest.locator('body')).toContainText(/thank|submitted|received/i, { timeout: 15000 })
+
+        // Re-entry of a used code: one uniform message, no oracle. The code
+        // page renders the ballot in the same form, so its required answers
+        // must be present for the POST to reach the code check.
+        await guest.goto(codeEntryUrl)
+        await guest.locator('#svc-code').fill(code)
+        await guest.locator('input[name^="answers["]').first().fill('second entry')
+        await guest.waitForTimeout(2600)
+        await guest.getByRole('button', { name: /submit/i }).click()
+        await expect(guest.locator('body')).toContainText(/invalid or has already been used/i, { timeout: 15000 })
+        await expect(guest.getByText('Code ballot question')).toBeHidden()
+      } finally {
+        await guestCtx.close()
+      }
+    } finally {
+      await api(page, 'DELETE', `/surveys/${surveyId}`)
+    }
+  })
+
   test('instant submission is rejected — the time-on-form bot trap is real', async ({ page, browser }) => {
     test.setTimeout(120000)
     await login(page)

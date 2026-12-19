@@ -232,3 +232,22 @@
 	font-size: 0.9rem;
 	line-height: 1.5;
 }
+
+/* Section pager (US-003) — progressive enhancement by guest.js. Without JS
+   every section simply renders in order. */
+.svc-pager {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--svc-space-2, 8px);
+	margin-block: var(--svc-space-3, 12px) var(--svc-space-2, 8px);
+}
+.svc-pager > .svc-muted { margin-inline-end: auto; }
+.svc-section-page[hidden] { display: none; }
+
+/* `hidden` must actually hide even when a component sets its own display. */
+[hidden] { display: none !important; }
+
+/* Section pager headings: pin to the validated theme text token so the
+   heading never inherits a transient/core color that breaks AA contrast. */
+.svc-ballot__section h2 { color: var(--svc-text); }

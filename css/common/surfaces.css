@@ -133,9 +133,17 @@
 	color: var(--color-warning-text, var(--color-warning, #8a6d00));
 }
 
+#app-content.svc-app .svc-badge--warn .svc-badge__dot {
+	background: var(--color-warning-text, var(--color-warning, #8a6d00));
+}
+
 #app-content.svc-app .svc-badge--danger {
 	background: var(--svc-tint-danger);
 	color: var(--color-error-text, var(--color-error));
+}
+
+#app-content.svc-app .svc-badge--danger .svc-badge__dot {
+	background: var(--color-error-text, var(--color-error));
 }
 
 /* ── Buttons (variants beyond shared primary/secondary/danger/ghost/sm) ── */
@@ -389,6 +397,36 @@
 
 #app-content.svc-app .svc-table tbody tr:last-child td { border-bottom: none; }
 #app-content.svc-app .svc-table tbody tr:hover { background: var(--svc-bg-soft); }
+
+/* §3.20 sortable header: real <button> inside <th>; aria-sort on the th is
+   the announced state, the glyph is a redundant cue (never colour alone).
+   ↕ = sortable but unsorted, ↑/↓ = active direction. */
+#app-content.svc-app .svc-table th .svc-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--svc-space-1);
+	background: none;
+	border: none;
+	padding: var(--svc-space-1) var(--svc-space-2);
+	margin: calc(var(--svc-space-1) * -1) calc(var(--svc-space-2) * -1);
+	font: inherit;
+	font-weight: inherit;
+	color: inherit;
+	cursor: pointer;
+	border-radius: var(--svc-radius-sm);
+	white-space: nowrap;
+}
+#app-content.svc-app .svc-table th .svc-sort:hover { color: var(--svc-text); }
+#app-content.svc-app .svc-table th .svc-sort:focus-visible {
+	outline: 2px solid var(--svc-focus);
+	outline-offset: 2px;
+}
+#app-content.svc-app .svc-table th .svc-sort__dir { font-size: .75em; line-height: 1; opacity: .55; }
+#app-content.svc-app .svc-table th[aria-sort="ascending"] .svc-sort__dir,
+#app-content.svc-app .svc-table th[aria-sort="descending"] .svc-sort__dir { opacity: 1; }
+@media (forced-colors: active) {
+	#app-content.svc-app .svc-table th .svc-sort__dir { opacity: 1; }
+}
 #app-content.svc-app .svc-table--compact td,
 #app-content.svc-app .svc-table--compact th {
 	padding: var(--svc-space-2) var(--svc-space-3);
@@ -711,6 +749,11 @@
 	outline: none;
 }
 
+:is(#app-content.svc-app, .svc-dialog) .svc-picker__result[aria-selected="true"] {
+	background: var(--svc-tint-info);
+	font-weight: 600;
+}
+
 :is(#app-content.svc-app, .svc-dialog) .svc-picker__empty {
 	padding: var(--svc-space-2) var(--svc-space-3);
 	min-height: var(--svc-touch);
@@ -807,9 +850,14 @@ dialog.svc-dialog {
 	border: 1px solid var(--svc-border-strong);
 	border-radius: var(--svc-radius-lg);
 	padding: var(--svc-space-5);
+	box-sizing: border-box;
 	width: min(34rem, calc(100vw - 2 * var(--svc-space-4)));
 	max-height: 85dvh;
-	overflow-y: auto;
+	/* The dialog is a flex column (dialogs.css): head/body/actions. The
+	   body scrolls, the footer stays pinned — overflow-y:auto here used to
+	   scroll the whole form, burying the footer below the fold on tall
+	   dialogs (dialog_footer_below_fold). */
+	overflow: hidden;
 	background: var(--svc-bg-card);
 	color: var(--svc-text);
 }
@@ -821,7 +869,10 @@ dialog.svc-dialog::backdrop {
 dialog.svc-dialog form {
 	display: flex;
 	flex-direction: column;
-	gap: var(--svc-space-3);
+	/* No gap here: .svc-dialog__form owns the column and .svc-dialog__body
+	   owns the vertical rhythm (DESIGN-SYSTEM §4, one spacing owner). The
+	   (0,1,2) gap used to outrank __form's gap:0 and double every inset. */
+	gap: 0;
 }
 
 .svc-dialog__title {
@@ -880,6 +931,10 @@ dialog.svc-dialog form {
 	flex-direction: column;
 	gap: 0;
 	min-width: 0;
+	/* Flex child of the dialog column: shrinkable so __body (not the whole
+	   form) becomes the scroller and the footer never leaves the viewport. */
+	flex: 1 1 auto;
+	min-height: 0;
 }
 
 .svc-dialog__head {
@@ -889,21 +944,24 @@ dialog.svc-dialog form {
 	gap: var(--svc-space-3);
 	padding-block-end: var(--svc-space-3);
 	border-bottom: 1px solid var(--svc-border);
+	flex: 0 0 auto;
 }
 
 .svc-dialog__close {
-	/* 44px touch target, icon-only */
-	min-width: var(--svc-touch, 44px);
-	min-height: var(--svc-touch, 44px);
+	/* 48px touch target, icon-only: a VISIBLE soft disc with a real
+	   border — a transparent 15px glyph reads as decoration, not a
+	   button (20261215 dialog-chrome fix). */
+	min-width: var(--svc-touch-lg, 48px);
+	min-height: var(--svc-touch-lg, 48px);
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	font-size: var(--svc-fs-xl);
 	line-height: 1;
-	background: transparent;
-	border: 1px solid transparent;
-	border-radius: var(--svc-radius-sm);
-	color: var(--svc-muted);
+	background: var(--svc-bg-soft);
+	border: 1px solid var(--svc-form-border);
+	border-radius: var(--svc-radius-pill);
+	color: var(--svc-text);
 	cursor: pointer;
 }
 
@@ -929,11 +987,18 @@ dialog.svc-dialog button.svc-dialog__close,
 	width: auto !important;
 	margin: 0 !important;
 	padding: 0 !important;
-	background: transparent !important;
-	border: 1px solid transparent !important;
-	border-radius: var(--svc-radius-sm);
-	min-width: var(--svc-touch);
-	min-height: var(--svc-touch);
+	border: 1px solid var(--svc-form-border) !important;
+	border-radius: var(--svc-radius-pill);
+	background: var(--svc-bg-soft);
+	color: var(--svc-text);
+	font-size: var(--svc-fs-xl);
+	min-width: var(--svc-touch-lg, 48px);
+	min-height: var(--svc-touch-lg, 48px);
+}
+
+dialog.svc-dialog button.svc-dialog__close:hover,
+.svc-dialog button.svc-dialog__close:hover {
+	background: color-mix(in srgb, var(--color-primary-element) 14%, var(--color-main-background));
 }
 
 .svc-dialog__body {
@@ -943,6 +1008,7 @@ dialog.svc-dialog button.svc-dialog__close,
 	gap: var(--svc-space-4);
 	overflow-y: auto;
 	min-height: 0;
+	flex: 1 1 auto;
 }
 
 .svc-dialog__text {
@@ -957,6 +1023,7 @@ dialog.svc-dialog button.svc-dialog__close,
 	gap: var(--svc-space-3);
 	padding-block-start: var(--svc-space-4);
 	border-top: 1px solid var(--svc-border);
+	flex: 0 0 auto;
 }
 
 dialog.svc-dialog--wide {

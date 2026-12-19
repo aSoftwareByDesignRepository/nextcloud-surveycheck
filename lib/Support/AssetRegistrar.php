@@ -39,6 +39,14 @@ final class AssetRegistrar
 		if (is_file(__DIR__ . '/../../css/common/view-components.css')) {
 			$styles[] = 'common/view-components';
 		}
+		// table-pager is opt-in too (§3.11 table footer) — same rule.
+		if (is_file(__DIR__ . '/../../css/common/table-pager.css')) {
+			$styles[] = 'common/table-pager';
+		}
+		// check-dates ships only in check-dates consumers (sync pack).
+		if (is_file(__DIR__ . '/../../css/common/check-dates.css')) {
+			$styles[] = 'common/check-dates';
+		}
 		$styles[] = 'app';
 		foreach ($styles as $style) {
 			Util::addStyle(Application::APP_ID, $style);
@@ -61,6 +69,22 @@ final class AssetRegistrar
 		// pagination, combobox helpers (CheckViewComponents.*).
 		if (is_file(__DIR__ . '/../../js/common/view-components.js')) {
 			$scripts[] = 'common/view-components';
+		}
+		// table-pager (CheckTablePager.*) — same opt-in slot.
+		if (is_file(__DIR__ . '/../../js/common/table-pager.js')) {
+			$scripts[] = 'common/table-pager';
+		}
+		// check-dates ships only in consumers; the adapter must follow it.
+		if (is_file(__DIR__ . '/../../js/common/check-dates.js')) {
+			$scripts[] = 'common/check-dates';
+			if (is_file(__DIR__ . '/../../js/common/dates.js')) {
+				$scripts[] = 'common/dates';
+			}
+		}
+		// icons is an opt-in pack too — the generated JS twin of the shared
+		// IconCatalog (SVC.icon). It must load before page/editor modules.
+		if (is_file(__DIR__ . '/../../js/common/icons.js')) {
+			$scripts[] = 'common/icons';
 		}
 		$scripts[] = 'app';
 		foreach ($scripts as $script) {

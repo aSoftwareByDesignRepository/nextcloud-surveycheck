@@ -110,6 +110,7 @@ class Application extends App implements IBootstrap
 				$c->get(IAppManager::class),
 				$c->get(ILockingProvider::class),
 				$c->get(LoggerInterface::class),
+				$c->get(IAppConfig::class),
 			);
 		});
 		$context->registerService(BackupBeforeUpdate::class, function ($c): BackupBeforeUpdate {

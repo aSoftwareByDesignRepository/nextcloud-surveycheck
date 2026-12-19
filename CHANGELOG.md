@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Respondent-mode preview now also shows the invitation e-mail and the board-report PDF, rendered by the real mail composer and PDF builder, and applies the survey theme to guest-mode previews (US-072 AC-2).
+- Quick-filter pills on the surveys list (All / Open / Draft / Scheduled / Closed / Archived with counts), replacing the lone archived checkbox; compare selection survives filtering.
+- Quick-filter pills on the participation matrix (by participant status), and a settings section chip bar: settings is now one topic per URL (`/settings/{section}`) with a sidebar sub-list, and each page saves only its own fields.
+
+### Fixed
+
+- The board-report PDF and the QR poster now honor the survey's respondent theme; the QR canvas itself stays light so codes remain scannable.
+- Participation and results surfaces no longer print raw database tokens (`assign`, `invite`, `open`, `seed`, `pending`, …) or the internal word "protected": channels, waves, statuses and sources read as plain language, and suppressed values state the n≥5 floor in words.
+- Moderation cards show which question a suggestion belongs to and when it was suggested.
+- "Decline to participate" on the ballot is a quiet secondary action (still confirmed) instead of the loudest filled button.
+- Removing a question is a deliberate action inside Advanced with a confirmation, instead of a filled danger button on every question card.
+- Upgrade-backup restore no longer deletes or corrupts sensitive app config (the license key): sensitive values are instance-bound and excluded from the backup, so a restore keeps the live value.
+
 ## 1.0.3
 
 First public release. SurveyCheck was developed and iterated privately before

@@ -25,6 +25,7 @@ use OCA\SurveyCheck\Exception\DomainException;
 use OCA\SurveyCheck\Exception\ValidationException;
 use OCA\SurveyCheck\Support\UniqueConflict;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 
 /**
  * The submit engine — the single most correctness-critical service.
@@ -59,6 +60,8 @@ class SubmissionService
 		private readonly VotingCodeService $codes,
 		private readonly AuditService $audit,
 		private readonly SurveyService $surveyService,
+		private readonly OutboxService $outbox,
+		private readonly IUserManager $userManager,
 	) {
 	}
 
@@ -321,6 +324,13 @@ class SubmissionService
 				$this->idem->store($idemKey, 'submit', (int)$response->getId());
 			}
 
+			// US-009: optional copy of the respondent's own answers. Queued in
+			// the same TX as the ballot so a receipt can never outlive a
+			// rolled-back submit; never for anonymous tier (no identity may
+			// exist to send to) and never for an amendment (one receipt per
+			// completed instrument, not per re-vote).
+			$this->enqueueReceiptIfRequested($survey, $ctx, $questionRows, $normalized, (int)$response->getId(), $amended);
+
 			$this->maybeCloseOnQuorum($survey);
 			$this->db->commit();
 		} catch (\Throwable $e) {
@@ -347,6 +357,132 @@ class SubmissionService
 			$out['amend_key'] = $issuedAmendKey;
 		}
 		return $out;
+	}
+
+	/**
+	 * Queue the "your answers" receipt when the survey asked for one.
+	 * Recipient: the invitation address for invited guests, the NC account
+	 * e-mail for internal respondents. Every other delivery mode has no
+	 * identity to send to by design, so it silently gets no receipt.
+	 *
+	 * @param list<\OCA\SurveyCheck\Db\Question> $questionRows
+	 * @param array<int,array<string,mixed>> $normalized
+	 */
+	private function enqueueReceiptIfRequested(
+		Survey $survey,
+		SubmissionContext $ctx,
+		array $questionRows,
+		array $normalized,
+		int $responseId,
+		bool $amended,
+	): void {
+		if ($amended || $survey->getSendCopy() !== 1 || $survey->getTier() === 'anonymous') {
+			return;
+		}
+		$email = '';
+		if ($ctx->invitation !== null) {
+			$email = (string)$ctx->invitation->getEmail();
+		} elseif ($ctx->actorUid !== null && $ctx->actorUid !== '') {
+			$user = $this->userManager->get($ctx->actorUid);
+			$email = $user !== null ? (string)$user->getEMailAddress() : '';
+		}
+		if ($email === '') {
+			return;
+		}
+		$lines = [];
+		foreach ($questionRows as $q) {
+			$qid = (int)$q->getId();
+			if (!array_key_exists($qid, $normalized)) {
+				continue;
+			}
+			$lines[] = '- ' . $q->getTitle() . ': ' . $this->receiptAnswerText($q, $normalized[$qid]);
+		}
+		if ($lines === []) {
+			return;
+		}
+		$title = (string)$survey->getTitle();
+		$this->outbox->enqueue(
+			OutboxService::KIND_RECEIPT,
+			$email,
+			[
+				'survey_id' => (int)$survey->getId(),
+				'subject' => 'Your answers: ' . $title,
+				'body' => 'Thank you for taking part in "' . $title . '".' . "\n\n"
+					. 'Here is a copy of your answers:' . "\n\n"
+					. implode("\n", $lines) . "\n\n"
+					. 'If you did not take part, you can ignore this message.',
+			],
+			'receipt:' . $responseId,
+		);
+	}
+
+	/**
+	 * Human-readable answer text for the receipt mail: option ids resolve to
+	 * their labels, matrix answers to "row: step" pairs.
+	 *
+	 * @param array<string,mixed> $value
+	 */
+	private function receiptAnswerText(\OCA\SurveyCheck\Db\Question $q, array $value): string
+	{
+		$payload = json_decode((string)$q->getPayloadJson(), true) ?: [];
+		$optionText = static function (string $id) use ($payload): string {
+			foreach (($payload['options'] ?? []) as $o) {
+				if ((string)($o['id'] ?? '') === $id) {
+					return (string)($o['text'] ?? $id);
+				}
+			}
+			return $id;
+		};
+		if (isset($value['text'])) {
+			return (string)$value['text'];
+		}
+		if (isset($value['other'])) {
+			return (string)$value['other'];
+		}
+		if (isset($value['option_id'])) {
+			return $optionText((string)$value['option_id']);
+		}
+		if (isset($value['option_ids']) && is_array($value['option_ids'])) {
+			return implode(', ', array_map(static fn($id): string => $optionText((string)$id), $value['option_ids']));
+		}
+		if (isset($value['value'])) {
+			return (string)$value['value'];
+		}
+		if (isset($value['date'])) {
+			return (string)$value['date'];
+		}
+		if (array_key_exists('accepted', $value)) {
+			return $value['accepted'] ? 'accepted' : 'not accepted';
+		}
+		if (isset($value['rows']) && is_array($value['rows'])) {
+			$rowText = [];
+			foreach (($payload['rows'] ?? []) as $r) {
+				$rowText[(string)($r['id'] ?? '')] = (string)($r['text'] ?? '');
+			}
+			$stepText = [];
+			foreach (($payload['scale'] ?? []) as $sc) {
+				$stepText[(string)($sc['id'] ?? '')] = (string)($sc['text'] ?? '');
+			}
+			$cells = [];
+			foreach ($value['rows'] as $rowId => $stepId) {
+				$cells[] = ($rowText[(string)$rowId] ?? $rowId) . ': ' . ($stepText[(string)$stepId] ?? $stepId);
+			}
+			return implode('; ', $cells);
+		}
+		if (isset($value['votes']) && is_array($value['votes'])) {
+			$votes = [];
+			foreach ($value['votes'] as $optionId => $state) {
+				$option = $this->options->find((int)$optionId);
+				$votes[] = ($option !== null ? (string)($option->getDateValue()?->format('Y-m-d') ?? $option->getText()) : ('#' . $optionId))
+					. ': ' . $state;
+			}
+			return implode('; ', $votes);
+		}
+		$flat = [];
+		foreach ($value as $k => $v) {
+			$flat[] = $k . ': ' . (is_array($v) ? implode(', ', array_map('strval', $v)) : (string)$v);
+		}
+		return implode('; ', $flat);
 	}
 
 	/**
@@ -404,6 +540,24 @@ class SubmissionService
 			}
 			$payload = json_decode((string)$q->getPayloadJson(), true) ?: [];
 			$raw = $rawAnswers[$q->getId()] ?? $rawAnswers[(string)$q->getId()] ?? null;
+
+			// A skipped optional control still posts its empty shell
+			// (text: '', date: '', dropdown: '', unchecked groups: []).
+			// That is "not answered", not an invalid answer.
+			if (is_array($raw)) {
+				$onlyEmpty = true;
+				foreach ($raw as $part) {
+					if ($part !== '' && $part !== null && $part !== [] && $part !== false) {
+						$onlyEmpty = false;
+						break;
+					}
+				}
+				if ($onlyEmpty) {
+					$raw = null;
+				}
+			} elseif ($raw === '') {
+				$raw = null;
+			}
 
 			if ($raw === null) {
 				if ($q->getRequired() === 1) {

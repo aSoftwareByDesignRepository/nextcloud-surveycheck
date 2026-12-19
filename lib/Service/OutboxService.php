@@ -25,6 +25,8 @@ class OutboxService
 	public const KIND_REMINDER = 'reminder';
 	public const KIND_NOTIFY = 'notify';
 	public const KIND_OUTCOME = 'outcome';
+	/** Copy of the respondent's own answers (US-009) — identified/confidential only. */
+	public const KIND_RECEIPT = 'receipt';
 
 	private const MAX_ATTEMPTS = 5;
 

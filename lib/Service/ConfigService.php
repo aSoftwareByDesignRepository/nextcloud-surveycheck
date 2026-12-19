@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\SurveyCheck\Service;
 
+use OCP\Exceptions\AppConfigTypeConflictException;
 use OCP\IAppConfig;
 
 /**
@@ -51,7 +52,28 @@ class ConfigService
 
 	public function get(string $key): string
 	{
-		return $this->appConfig->getValueString('surveycheck', $key, self::DEFAULTS[$key] ?? '');
+		$default = self::DEFAULTS[$key] ?? '';
+		try {
+			return $this->appConfig->getValueString('surveycheck', $key, $default);
+		} catch (AppConfigTypeConflictException) {
+			// A value written with another type (occ config:app:set
+			// --type=boolean, or a sibling tool) must never take the whole
+			// instance down: Capabilities loads this on every page, login
+			// included. Read it back as whatever type it actually is.
+			foreach (['bool', 'int', 'float', 'array'] as $type) {
+				try {
+					return match ($type) {
+						'bool' => $this->appConfig->getValueBool('surveycheck', $key) ? '1' : '0',
+						'int' => (string)$this->appConfig->getValueInt('surveycheck', $key),
+						'float' => (string)$this->appConfig->getValueFloat('surveycheck', $key),
+						'array' => implode(',', $this->appConfig->getValueArray('surveycheck', $key)),
+					};
+				} catch (AppConfigTypeConflictException) {
+					continue;
+				}
+			}
+			return $default;
+		}
 	}
 
 	public function set(string $key, string $value): void

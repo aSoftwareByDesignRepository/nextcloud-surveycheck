@@ -68,10 +68,15 @@ class ModerationApiController extends Controller
 	{
 		try {
 			$s = $this->surveys->findForUser($id, $this->uid(), 'moderator');
+			$questionTitles = [];
+			foreach ($this->questions->listForSurvey((int)$s->getId()) as $q) {
+				$questionTitles[(int)$q->getId()] = (string)$q->getTitle();
+			}
 			$queue = [];
 			foreach ($this->optionMapper->listPendingForSurvey((int)$s->getId()) as $o) {
 				$queue[] = [
 					'id' => (int)$o->getId(), 'question_id' => $o->getQuestionId(),
+					'question' => $questionTitles[(int)$o->getQuestionId()] ?? '',
 					'text' => $o->getText(), 'status' => $o->getStatus(),
 					'pinned' => $o->getPinned() === 1,
 					'suggested_at' => $o->getCreatedAt()->format('c'),

@@ -4,7 +4,10 @@
 declare(strict_types=1);
 $_['pageId'] = 'moderation';
 $_['pageTitle'] = $l->t('Moderation');
-$_['pageHelp'] = $l->t('Approve, reject or merge suggested options.');
+$surveyTitle = trim((string)($_['surveyTitle'] ?? ''));
+$_['pageHelp'] = $surveyTitle !== ''
+	? $l->t('Approve, reject or merge suggested options for “%s”.', [$surveyTitle])
+	: $l->t('Approve, reject or merge suggested options.');
 include __DIR__ . '/parts/app-shell-context.php';
 include __DIR__ . '/common/page-start.php';
 ?>

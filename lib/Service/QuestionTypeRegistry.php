@@ -23,6 +23,13 @@ use OCA\SurveyCheck\Exception\ValidationException;
  */
 class QuestionTypeRegistry
 {
+	/** Collection ceilings: every unbounded array an author controls would
+	 *  otherwise multiply into ballots, POST bodies and aggregation cost. */
+	public const MAX_OPTIONS_PER_QUESTION = 100;
+	public const MAX_LIKERT_ROWS = 50;
+	public const MAX_LIKERT_SCALE = 10;
+	public const MAX_SEED_OPTIONS = 100;
+
 	public const TYPES = [
 		'single', 'multi', 'rating', 'nps', 'likert',
 		'text_short', 'text_long', 'date',
@@ -156,6 +163,9 @@ class QuestionTypeRegistry
 		if (!is_array($options) || $options === []) {
 			throw ValidationException::field('options', 'options_required');
 		}
+		if (count($options) > self::MAX_OPTIONS_PER_QUESTION) {
+			throw ValidationException::field('options', 'too_many');
+		}
 		$out = [];
 		$seen = [];
 		foreach ($options as $i => $opt) {
@@ -235,6 +245,9 @@ class QuestionTypeRegistry
 		if (!is_array($rows) || $rows === [] || !is_array($scale) || count($scale) < 2) {
 			throw ValidationException::field('rows', 'likert_shape');
 		}
+		if (count($rows) > self::MAX_LIKERT_ROWS || count($scale) > self::MAX_LIKERT_SCALE) {
+			throw ValidationException::field('rows', 'too_many');
+		}
 		$scaleOut = [];
 		foreach ($scale as $i => $s) {
 			$id = is_array($s) ? (string)($s['id'] ?? 's' . $i) : 's' . $i;
@@ -300,6 +313,9 @@ class QuestionTypeRegistry
 		$voteMode = in_array(($s['vote_mode'] ?? 'single'), explode('|', $voteModes), true)
 			? (string)$s['vote_mode'] : explode('|', $voteModes)[0];
 		$seeds = [];
+		if (count((array)($s['seed_options'] ?? [])) > self::MAX_SEED_OPTIONS) {
+			throw ValidationException::field('seed_options', 'too_many');
+		}
 		foreach ((array)($s['seed_options'] ?? []) as $seed) {
 			$t = $this->sanitize->suggestionText((string)$seed, 120);
 			if ($t !== '') {

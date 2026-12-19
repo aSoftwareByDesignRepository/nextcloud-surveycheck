@@ -33,6 +33,27 @@ test.describe('guest surfaces (no auth, no fixtures)', () => {
       expect(overflow).toBeLessThanOrEqual(1)
     })
   }
+
+  test('German guest surface: real translated text, no raw keys, no 320px overflow', async ({ browser }) => {
+    // External respondents may not read English; German strings run longer.
+    const ctx = await browser.newContext({ locale: 'de-DE' })
+    const page = await ctx.newPage()
+    try {
+      await page.goto(GUEST_ROUTES[0])
+      await page.waitForSelector('body', { timeout: 10000 })
+      expect(await page.locator('html').getAttribute('lang')).toMatch(/^de/i)
+      const text = await page.locator('body').innerText()
+      // No leaked translation keys of the form area.sub.key.
+      expect(text).not.toMatch(/\b[a-z]+\.[a-z]+\.[a-z]+\b/)
+      expect(text, 'German words render').toMatch(/Umfrage|verfügbar|ungültig|abgelaufen/i)
+      await page.setViewportSize({ width: 320, height: 800 })
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      expect(overflow, 'long German strings must not force horizontal scroll').toBeLessThanOrEqual(1)
+    } finally {
+      await ctx.close()
+    }
+  })
 })
 
 test.describe('authenticated app surface', () => {

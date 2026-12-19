@@ -5,7 +5,8 @@ declare(strict_types=1);
 include __DIR__ . '/guest-shell.php';
 ?>
 <main class="svc-guest" id="main-content">
-	<form class="svc-guest-card" method="post" action="<?php p($_['submit_url'] ?? ''); ?>">
+	<form class="svc-guest-card" method="post" action="<?php p($_['submit_url'] ?? ''); ?>" data-svc-ballot
+		data-svc-channel="code">
 		<h1 class="svc-guest-title"><?php p($l->t('Enter your voting code')); ?></h1>
 		<p class="svc-guest-text"><?php p($l->t('The code was handed to you for this survey. It can be used once.')); ?></p>
 		<input type="hidden" name="form_token" value="<?php p((string)($_['form_token'] ?? '')); ?>">

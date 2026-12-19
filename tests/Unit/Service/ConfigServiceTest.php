@@ -42,6 +42,19 @@ final class ConfigServiceTest extends TestCase
 		}
 	}
 
+	public function testValueStoredWithAnotherTypeDoesNotTakeTheInstanceDown(): void
+	{
+		// occ config:app:set --type=boolean stores a bool. Every page then read
+		// it as string and the login page itself returned 500.
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->method('getValueString')->willThrowException(
+			new \OCP\Exceptions\AppConfigTypeConflictException());
+		$appConfig->method('getValueBool')->willReturn(true);
+		$svc = new ConfigService($appConfig);
+		self::assertSame('1', $svc->get('custom_themes'));
+		self::assertTrue($svc->getBool('custom_themes'));
+	}
+
 	public function testReminderOffsetsParsesOnlyPositiveIntegers(): void
 	{
 		$svc = $this->service(['reminder_offsets' => '3, abc, 7, 0, -2, 14']);

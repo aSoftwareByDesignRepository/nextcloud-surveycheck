@@ -21,14 +21,15 @@ final class SimplePdfBuilder
 	 * Simple multi-page text document (kept for callers/tests).
 	 *
 	 * @param list<string> $lines
+	 * @param array<string,string>|null $theme optional respondent theme tokens (§10.9)
 	 */
-	public static function fromLines(string $title, array $lines): string
+	public static function fromLines(string $title, array $lines, ?array $theme = null): string
 	{
 		$rows = [];
 		foreach ($lines as $line) {
 			$rows[] = [(string)$line];
 		}
-		return self::buildStatement([
+		$doc = [
 			'brand' => 'SurveyCheck',
 			'title' => $title,
 			'columns' => ['Details'],
@@ -36,7 +37,11 @@ final class SimplePdfBuilder
 			'rows' => $rows,
 			'totals' => [],
 			'note' => '',
-		]);
+		];
+		if ($theme !== null) {
+			$doc['theme'] = $theme;
+		}
+		return self::buildStatement($doc);
 	}
 
 	/**
@@ -57,6 +62,7 @@ final class SimplePdfBuilder
 	 *   rows?: list<list<string>>,
 	 *   totals?: list<array{label:string,value:string,strong?:bool}>,
 	 *   note?: string,
+	 *   theme?: array<string,string>,
 	 * } $doc
 	 */
 	public static function buildStatement(array $doc): string
@@ -84,6 +90,20 @@ final class SimplePdfBuilder
 		/** @var list<array{label:string,value:string,strong?:bool}> $totals */
 		$totals = array_values($doc['totals'] ?? []);
 		$note = trim((string)($doc['note'] ?? ''));
+		$theme = is_array($doc['theme'] ?? null) ? $doc['theme'] : null;
+
+		// Optional theme palette (§10.9): when present every layout primitive
+		// receives an explicit color operator; when absent the emitted stream
+		// is byte-identical to the pre-theme builder.
+		$pal = null;
+		if ($theme !== null) {
+			$pal = [];
+			foreach (['text', 'muted', 'bg', 'surface', 'primary', 'on_primary', 'border'] as $key) {
+				$pal[$key] = self::hexToRgb((string)($theme[$key] ?? '#000000'));
+			}
+		}
+		$ink = static fn (string $key): string => $pal === null ? '' : self::fillColor($pal[$key]);
+		$stroke = static fn (string $key): string => $pal === null ? '' : self::strokeColor($pal[$key]);
 
 		if ($columns === []) {
 			$columns = ['Item'];
@@ -122,34 +142,34 @@ final class SimplePdfBuilder
 
 		$cellPad = 4.0;
 
-		$drawTableHeader = static function () use (&$state, $columns, $colWidths, $contentWidth, $cellPad): void {
+		$drawTableHeader = static function () use (&$state, $columns, $colWidths, $contentWidth, $cellPad, $ink, $stroke): void {
 			$rowTop = $state['y'] + 4.0;
-			$state['ops'] .= self::fillRect(self::MARGIN_L, $rowTop - 13.0, $contentWidth, 16.0, 0.93);
+			$state['ops'] .= self::fillRect(self::MARGIN_L, $rowTop - 13.0, $contentWidth, 16.0, 0.93, $ink('surface'));
 			$x = self::MARGIN_L;
 			foreach ($columns as $i => $col) {
 				$w = $contentWidth * $colWidths[$i];
 				$alignRight = self::columnAlignsRight($col);
 				$label = self::clip($col, (int)max(6, floor(($w - ($cellPad * 2.0)) / 5.8)));
 				if ($alignRight) {
-					$state['ops'] .= self::textRight($x + $w - $cellPad, $state['y'], $label, 9, true);
+					$state['ops'] .= self::textRight($x + $w - $cellPad, $state['y'], $label, 9, true, $ink('text'));
 				} else {
-					$state['ops'] .= self::textAt($x + $cellPad, $state['y'], $label, 9, true);
+					$state['ops'] .= self::textAt($x + $cellPad, $state['y'], $label, 9, true, $ink('text'));
 				}
 				$x += $w;
 			}
 			$state['y'] -= 6.0;
-			$state['ops'] .= self::hline($state['y']);
+			$state['ops'] .= self::hline($state['y'], 0.65, $stroke('border'));
 			$state['y'] -= 14.0;
 			$state['fresh'] = false;
 		};
 
 		// Header band + titles
-		$state['ops'] .= self::drawHeaderBand();
-		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $brand !== '' ? $brand : 'SurveyCheck', 18, true);
+		$state['ops'] .= self::drawHeaderBand($ink('primary'));
+		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $brand !== '' ? $brand : 'SurveyCheck', 18, true, $ink('text'));
 		$state['y'] -= 22.0;
-		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $title, 13, false);
+		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $title, 13, false, $ink('text'));
 		$state['y'] -= 10.0;
-		$state['ops'] .= self::hline($state['y']);
+		$state['ops'] .= self::hline($state['y'], 0.65, $stroke('border'));
 		$state['y'] -= 18.0;
 		$state['fresh'] = false;
 
@@ -157,8 +177,8 @@ final class SimplePdfBuilder
 			$ensure(16.0);
 			$label = self::clip((string)$pair[0], 24);
 			$value = self::clip((string)$pair[1], 72);
-			$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $label . ':', 10, true);
-			$state['ops'] .= self::textAt(self::MARGIN_L + 88.0, $state['y'], $value, 10, false);
+			$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $label . ':', 10, true, $ink('text'));
+			$state['ops'] .= self::textAt(self::MARGIN_L + 88.0, $state['y'], $value, 10, false, $ink('muted'));
 			$state['y'] -= 14.0;
 		}
 		if ($meta !== []) {
@@ -171,25 +191,27 @@ final class SimplePdfBuilder
 			$boxH = 56.0 + ($rowCount > 0 ? 8.0 + ($rowCount * 15.0) + 6.0 : 0.0);
 			$ensure($boxH + 16.0);
 			$boxBottom = $state['y'] - $boxH + 8.0;
-			$state['ops'] .= self::fillRect(self::MARGIN_L, $boxBottom, $contentWidth, $boxH, 0.97);
-			$state['ops'] .= self::strokeRect(self::MARGIN_L, $boxBottom, $contentWidth, $boxH);
+			$state['ops'] .= self::fillRect(self::MARGIN_L, $boxBottom, $contentWidth, $boxH, 0.97, $ink('surface'));
+			$state['ops'] .= self::strokeRect(self::MARGIN_L, $boxBottom, $contentWidth, $boxH, $stroke('border'));
 			$state['ops'] .= self::textAt(
 				self::MARGIN_L + 14.0,
 				$state['y'] - 2.0,
 				self::clip((string)$keyFigure['label'], 48),
 				9,
-				true
+				true,
+				$ink('text')
 			);
 			$state['ops'] .= self::textRight(
 				self::MARGIN_L + $contentWidth - 14.0,
 				$state['y'] - 20.0,
 				self::clip((string)($keyFigure['value'] ?? ''), 24),
 				22,
-				true
+				true,
+				$ink('primary')
 			);
 			$state['y'] -= 34.0;
 			if ($boxRows !== []) {
-				$state['ops'] .= self::hline($state['y'], 0.78);
+				$state['ops'] .= self::hline($state['y'], 0.78, $stroke('border'));
 				$state['y'] -= 14.0;
 			}
 			foreach ($boxRows as $row) {
@@ -198,34 +220,38 @@ final class SimplePdfBuilder
 					$state['y'],
 					self::clip((string)$row['label'], 44),
 					10,
-					false
+					false,
+					$ink('text')
 				);
 				$state['ops'] .= self::textRight(
 					self::MARGIN_L + $contentWidth - 14.0,
 					$state['y'],
 					self::clip((string)$row['value'], 24),
 					10,
-					false
+					false,
+					$ink('text')
 				);
 				$state['y'] -= 15.0;
 			}
 			if ($totalLine !== null) {
 				$state['y'] -= 2.0;
-				$state['ops'] .= self::hline($state['y'], 0.55);
+				$state['ops'] .= self::hline($state['y'], 0.55, $stroke('border'));
 				$state['y'] -= 14.0;
 				$state['ops'] .= self::textAt(
 					self::MARGIN_L + 14.0,
 					$state['y'],
 					self::clip((string)$totalLine['label'], 44),
 					10,
-					true
+					true,
+					$ink('text')
 				);
 				$state['ops'] .= self::textRight(
 					self::MARGIN_L + $contentWidth - 14.0,
 					$state['y'],
 					self::clip((string)$totalLine['value'], 24),
 					11,
-					true
+					true,
+					$ink('text')
 				);
 				$state['y'] -= 12.0;
 			}
@@ -235,9 +261,9 @@ final class SimplePdfBuilder
 		if ($summary !== [] && $keyFigure === null) {
 			$cardH = 16.0 + (count($summary) * 16.0) + 10.0;
 			$ensure($cardH + 8.0);
-			$state['ops'] .= self::fillRect(self::MARGIN_L, $state['y'] - $cardH + 8.0, $contentWidth, $cardH, 0.94);
-			$state['ops'] .= self::strokeRect(self::MARGIN_L, $state['y'] - $cardH + 8.0, $contentWidth, $cardH);
-			$state['ops'] .= self::textAt(self::MARGIN_L + 12.0, $state['y'] - 4.0, 'Summary', 10, true);
+			$state['ops'] .= self::fillRect(self::MARGIN_L, $state['y'] - $cardH + 8.0, $contentWidth, $cardH, 0.94, $ink('surface'));
+			$state['ops'] .= self::strokeRect(self::MARGIN_L, $state['y'] - $cardH + 8.0, $contentWidth, $cardH, $stroke('border'));
+			$state['ops'] .= self::textAt(self::MARGIN_L + 12.0, $state['y'] - 4.0, 'Summary', 10, true, $ink('text'));
 			$state['y'] -= 20.0;
 			foreach ($summary as $row) {
 				$strong = !empty($row['strong']);
@@ -247,14 +273,16 @@ final class SimplePdfBuilder
 					$state['y'],
 					self::clip((string)$row['label'], 40),
 					$size,
-					true
+					true,
+					$ink('text')
 				);
 				$state['ops'] .= self::textRight(
 					self::MARGIN_L + $contentWidth - 12.0,
 					$state['y'],
 					self::clip((string)$row['value'], 28),
 					$size,
-					$strong
+					$strong,
+					$ink('text')
 				);
 				$state['y'] -= $strong ? 18.0 : 15.0;
 			}
@@ -262,28 +290,29 @@ final class SimplePdfBuilder
 		}
 
 		$ensure(36.0);
-		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $tableTitle, 11, true);
+		$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $tableTitle, 11, true, $ink('text'));
 		$state['y'] -= 10.0;
 		$drawTableHeader();
 
 		if ($rows === []) {
 			$ensure(16.0);
-			$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], self::clip($emptyItemsText, 90), 10, false);
+			$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], self::clip($emptyItemsText, 90), 10, false, $ink('muted'));
 			$state['y'] -= 18.0;
 		} else {
 			foreach ($rows as $row) {
 				$ensure(16.0);
 				if ($state['fresh']) {
-					$state['ops'] .= self::drawHeaderBand();
+					$state['ops'] .= self::drawHeaderBand($ink('primary'));
 					$state['ops'] .= self::textAt(
 						self::MARGIN_L,
 						$state['y'],
 						self::clip(($brand !== '' ? $brand . ' — ' : '') . $title, 70),
 						10,
-						true
+						true,
+						$ink('text')
 					);
 					$state['y'] -= 16.0;
-					$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $tableTitle . ' (continued)', 10, true);
+					$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $tableTitle . ' (continued)', 10, true, $ink('text'));
 					$state['y'] -= 14.0;
 					$drawTableHeader();
 				}
@@ -296,14 +325,14 @@ final class SimplePdfBuilder
 					$cell = self::clip($raw, $maxChars);
 					$alignRight = self::columnAlignsRight($columns[$i]);
 					if ($alignRight) {
-						$state['ops'] .= self::textRight($x + $w - $cellPad, $state['y'], $cell, 10, false);
+						$state['ops'] .= self::textRight($x + $w - $cellPad, $state['y'], $cell, 10, false, $ink('text'));
 					} else {
-						$state['ops'] .= self::textAt($x + $cellPad, $state['y'], $cell, 10, false);
+						$state['ops'] .= self::textAt($x + $cellPad, $state['y'], $cell, 10, false, $ink('text'));
 					}
 					$x += $w;
 				}
 				$state['y'] -= 6.0;
-				$state['ops'] .= self::hline($state['y'], 0.82);
+				$state['ops'] .= self::hline($state['y'], 0.82, $stroke('border'));
 				$state['y'] -= 10.0;
 				$state['fresh'] = false;
 			}
@@ -313,14 +342,14 @@ final class SimplePdfBuilder
 			$blockH = 10.0 + (count($totals) * 16.0) + 6.0;
 			$ensure($blockH + 8.0);
 			$state['y'] -= 4.0;
-			$state['ops'] .= self::hline($state['y']);
+			$state['ops'] .= self::hline($state['y'], 0.65, $stroke('border'));
 			$state['y'] -= 14.0;
 			foreach ($totals as $row) {
 				$strong = !empty($row['strong']);
 				$size = $strong ? 11 : 10;
 				if ($strong) {
-					$state['ops'] .= self::fillRect(self::MARGIN_L, $state['y'] - 5.0, $contentWidth, 18.0, 0.94);
-					$state['ops'] .= self::strokeRect(self::MARGIN_L, $state['y'] - 5.0, $contentWidth, 18.0);
+					$state['ops'] .= self::fillRect(self::MARGIN_L, $state['y'] - 5.0, $contentWidth, 18.0, 0.94, $ink('surface'));
+					$state['ops'] .= self::strokeRect(self::MARGIN_L, $state['y'] - 5.0, $contentWidth, 18.0, $stroke('border'));
 				}
 				$pad = $strong ? 10.0 : 0.0;
 				$state['ops'] .= self::textAt(
@@ -328,14 +357,16 @@ final class SimplePdfBuilder
 					$state['y'],
 					self::clip((string)$row['label'], 40),
 					$size,
-					true
+					true,
+					$ink('text')
 				);
 				$state['ops'] .= self::textRight(
 					self::MARGIN_L + $contentWidth - $pad,
 					$state['y'],
 					self::clip((string)$row['value'], 28),
 					$size,
-					true
+					true,
+					$ink('text')
 				);
 				$state['y'] -= $strong ? 20.0 : 14.0;
 			}
@@ -345,7 +376,7 @@ final class SimplePdfBuilder
 			$state['y'] -= 8.0;
 			foreach (self::wrap($note, 88) as $noteLine) {
 				$ensure(13.0);
-				$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $noteLine, 9, false);
+				$state['ops'] .= self::textAt(self::MARGIN_L, $state['y'], $noteLine, 9, false, $ink('muted'));
 				$state['y'] -= 12.0;
 			}
 		}
@@ -353,23 +384,23 @@ final class SimplePdfBuilder
 		$state['pages'][] = $state['ops'];
 		$pageCount = count($state['pages']);
 		for ($i = 0; $i < $pageCount; $i++) {
-			$state['pages'][$i] .= self::footer($i + 1, $pageCount);
+			$state['pages'][$i] .= self::footer($i + 1, $pageCount, $ink('muted'));
 		}
 
 		return self::assemble($state['pages']);
 	}
 
-	private static function drawHeaderBand(): string
+	private static function drawHeaderBand(string $color = ''): string
 	{
-		return self::fillRect(0.0, self::PAGE_H - 18.0, self::PAGE_W, 18.0, 0.18);
+		return self::fillRect(0.0, self::PAGE_H - 18.0, self::PAGE_W, 18.0, 0.18, $color);
 	}
 
-	private static function footer(int $page, int $of): string
+	private static function footer(int $page, int $of, string $color = ''): string
 	{
 		$y = 28.0;
-		return self::hline(36.0)
-			. self::textAt(self::MARGIN_L, $y, 'SurveyCheck', 8, false)
-			. self::textRight(self::PAGE_W - self::MARGIN_R, $y, 'Page ' . $page . ' of ' . $of, 8, false);
+		return self::hline(36.0, 0.65, $color)
+			. self::textAt(self::MARGIN_L, $y, 'SurveyCheck', 8, false, $color)
+			. self::textRight(self::PAGE_W - self::MARGIN_R, $y, 'Page ' . $page . ' of ' . $of, 8, false, $color);
 	}
 
 	/**
@@ -432,10 +463,10 @@ final class SimplePdfBuilder
 		return $pdf;
 	}
 
-	private static function textAt(float $x, float $y, string $text, int $size, bool $bold): string
+	private static function textAt(float $x, float $y, string $text, int $size, bool $bold, string $color = ''): string
 	{
 		$font = $bold ? '/F2' : '/F1';
-		return sprintf(
+		return $color . sprintf(
 			"BT %s %d Tf 1 0 0 1 %.2F %.2F Tm (%s) Tj ET\n",
 			$font,
 			$size,
@@ -445,10 +476,10 @@ final class SimplePdfBuilder
 		);
 	}
 
-	private static function textRight(float $rightX, float $y, string $text, int $size, bool $bold): string
+	private static function textRight(float $rightX, float $y, string $text, int $size, bool $bold, string $color = ''): string
 	{
 		$width = self::estimateWidth($text, $size, $bold);
-		return self::textAt($rightX - $width, $y, $text, $size, $bold);
+		return self::textAt($rightX - $width, $y, $text, $size, $bold, $color);
 	}
 
 	private static function estimateWidth(string $text, int $size, bool $bold): float
@@ -463,20 +494,48 @@ final class SimplePdfBuilder
 		return in_array($key, ['qty', 'amount', 'total'], true);
 	}
 
-	private static function hline(float $y, float $gray = 0.65): string
+	private static function hline(float $y, float $gray = 0.65, string $color = ''): string
 	{
 		$x2 = self::PAGE_W - self::MARGIN_R;
-		return sprintf("%.2F G %.2F %.2F m %.2F %.2F l S 0 G\n", $gray, self::MARGIN_L, $y, $x2, $y);
+		return $color . sprintf("%.2F G %.2F %.2F m %.2F %.2F l S 0 G\n", $gray, self::MARGIN_L, $y, $x2, $y);
 	}
 
-	private static function fillRect(float $x, float $y, float $w, float $h, float $gray): string
+	private static function fillRect(float $x, float $y, float $w, float $h, float $gray, string $color = ''): string
 	{
+		if ($color !== '') {
+			return $color . sprintf("%.2F %.2F %.2F %.2F re f\n", $x, $y, $w, $h);
+		}
 		return sprintf("%.2F g %.2F %.2F %.2F %.2F re f 0 g\n", $gray, $x, $y, $w, $h);
 	}
 
-	private static function strokeRect(float $x, float $y, float $w, float $h): string
+	private static function strokeRect(float $x, float $y, float $w, float $h, string $color = ''): string
 	{
-		return sprintf("0.55 G %.2F %.2F %.2F %.2F re S 0 G\n", $x, $y, $w, $h);
+		return $color . sprintf("0.55 G %.2F %.2F %.2F %.2F re S 0 G\n", $x, $y, $w, $h);
+	}
+
+	/** @return array{0:float,1:float,2:float} */
+	private static function hexToRgb(string $hex): array
+	{
+		if (preg_match('/^#([0-9a-fA-F]{6})$/', $hex, $m) !== 1) {
+			return [0.0, 0.0, 0.0];
+		}
+		return [
+			hexdec(substr($m[1], 0, 2)) / 255,
+			hexdec(substr($m[1], 2, 2)) / 255,
+			hexdec(substr($m[1], 4, 2)) / 255,
+		];
+	}
+
+	/** @param array{0:float,1:float,2:float} $rgb */
+	private static function fillColor(array $rgb): string
+	{
+		return sprintf("%.3F %.3F %.3F rg\n", $rgb[0], $rgb[1], $rgb[2]);
+	}
+
+	/** @param array{0:float,1:float,2:float} $rgb */
+	private static function strokeColor(array $rgb): string
+	{
+		return sprintf("%.3F %.3F %.3F RG\n", $rgb[0], $rgb[1], $rgb[2]);
 	}
 
 	/** @return list<string> */

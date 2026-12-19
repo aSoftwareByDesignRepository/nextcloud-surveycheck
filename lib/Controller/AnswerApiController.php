@@ -21,6 +21,7 @@ use OCA\SurveyCheck\Service\OptionService;
 use OCA\SurveyCheck\Service\ParticipationService;
 use OCA\SurveyCheck\Service\QuestionTypeRegistry;
 use OCA\SurveyCheck\Service\RoleService;
+use OCA\SurveyCheck\Service\ResultsService;
 use OCA\SurveyCheck\Service\SanitizeService;
 use OCA\SurveyCheck\Service\SubmissionContext;
 use OCA\SurveyCheck\Service\SubmissionService;
@@ -59,6 +60,7 @@ class AnswerApiController extends Controller
 		private readonly OptionService $options,
 		private readonly SanitizeService $sanitize,
 		private readonly QuestionTypeRegistry $types,
+		private readonly ResultsService $results,
 		private readonly IDBConnection $db,
 	) {
 		parent::__construct($appName, $request);
@@ -179,6 +181,9 @@ class AnswerApiController extends Controller
 					'status' => $survey->getStatus(),
 					'allow_change' => $survey->getAllowChange() === 1,
 					'tier' => $survey->getTier(),
+					// US-024: the post-submit screen may offer results only when
+					// this caller's visibility tier actually lets them read them.
+					'may_view_results' => $this->results->mayViewResults($survey, $this->uid()),
 				],
 				'questions' => $questionDefs,
 				'draft' => $draft !== null

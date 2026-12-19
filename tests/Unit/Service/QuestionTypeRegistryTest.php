@@ -50,6 +50,29 @@ final class QuestionTypeRegistryTest extends TestCase
 		self::assertSame('radio', $out['render']);
 	}
 
+	public function testOptionCountIsCapped(): void
+	{
+		$options = [];
+		for ($i = 0; $i <= \OCA\SurveyCheck\Service\QuestionTypeRegistry::MAX_OPTIONS_PER_QUESTION; $i++) {
+			$options[] = ['id' => 'o' . $i, 'text' => 'Option ' . $i];
+		}
+		$this->expectException(ValidationException::class);
+		$this->registry()->normalizePayload('single', ['options' => $options]);
+	}
+
+	public function testLikertShapeIsCapped(): void
+	{
+		$rows = [];
+		for ($i = 0; $i <= \OCA\SurveyCheck\Service\QuestionTypeRegistry::MAX_LIKERT_ROWS; $i++) {
+			$rows[] = ['id' => 'r' . $i, 'text' => 'Row ' . $i];
+		}
+		$this->expectException(ValidationException::class);
+		$this->registry()->normalizePayload('likert', [
+			'rows' => $rows,
+			'scale' => [['id' => 's0', 'text' => 'No'], ['id' => 's1', 'text' => 'Yes']],
+		]);
+	}
+
 	public function testDuplicateOptionIdsAreRejected(): void
 	{
 		$this->expectException(ValidationException::class);

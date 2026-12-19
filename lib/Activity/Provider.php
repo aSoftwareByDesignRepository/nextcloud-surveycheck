@@ -32,7 +32,7 @@ class Provider implements IProvider
 			throw new \InvalidArgumentException('not our app');
 		}
 		$l = $this->l10nFactory->get('surveycheck', $language);
-		$title = mb_substr((string)($event->getSubjectParams()['title'] ?? ''), 0, 120);
+		$title = mb_substr((string)($event->getSubjectParameters()['title'] ?? ''), 0, 120);
 		$event->setIcon($this->url->getAbsoluteURL($this->url->imagePath('surveycheck', 'app-dark.svg')));
 		$event->setLink($this->url->linkToRouteAbsolute('surveycheck.page.index'));
 

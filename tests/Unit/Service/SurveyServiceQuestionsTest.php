@@ -104,11 +104,7 @@ class SurveyServiceQuestionsTest extends TestCase
 			->willReturnCallback(static function () use (&$order): void {
 				$order[] = 'begin';
 			});
-		$this->questions->expects($this->once())->method('deleteForSurvey')
-			->with(7)
-			->willReturnCallback(static function () use (&$order): void {
-				$order[] = 'delete';
-			});
+		$this->questions->expects($this->never())->method('deleteForSurvey');
 		$this->questions->expects($this->exactly(2))->method('insert')
 			->willReturnCallback(static function ($q) use (&$order) {
 				$order[] = 'insert:' . $q->getType();
@@ -126,8 +122,21 @@ class SurveyServiceQuestionsTest extends TestCase
 			['type' => 'text_short', 'title' => 'Q2', 'payload' => ['max_len' => 200]],
 		], 'owner');
 
-		// Delete must happen inside the transaction, never before validation.
-		$this->assertSame(['begin', 'delete', 'insert:single', 'insert:text_short', 'commit'], $order);
+		// Writes happen inside the transaction, never before validation.
+		$this->assertSame(['begin', 'insert:single', 'insert:text_short', 'commit'], $order);
+	}
+
+	public function testQuestionCountIsCappedBeforeAnyWrite(): void
+	{
+		$this->db->expects(self::never())->method('beginTransaction');
+		$defs = array_fill(0, \OCA\SurveyCheck\Service\SurveyService::MAX_QUESTIONS_PER_SURVEY + 1,
+			['type' => 'text_short', 'title' => 'Q', 'payload' => []]);
+		try {
+			$this->svc->saveQuestions($this->draftSurvey(), $defs, 'owner');
+			self::fail('an oversized survey must be refused');
+		} catch (ValidationException $e) {
+			self::assertSame(['questions' => 'too_many'], $e->getFields());
+		}
 	}
 
 	public function testInsertFailureRollsBack(): void
@@ -160,17 +169,46 @@ class SurveyServiceQuestionsTest extends TestCase
 		$this->svc->publish($survey, 'owner');
 	}
 
-	public function testQuestionSaveCannotModifyASurveyPublishedAfterResolution(): void
+	public function testQuestionSaveCannotModifyASurveyAnsweredAfterResolution(): void
 	{
 		$stale = $this->draftSurvey();
 		$fresh = clone $stale;
 		$fresh->setStatus('open');
+		$fresh->setResponseCount(1);
 		$this->currentSurvey = $fresh;
 		$this->db->expects(self::once())->method('rollBack');
 		$this->db->expects(self::never())->method('commit');
 		$this->questions->expects(self::never())->method('deleteForSurvey');
 		$this->expectException(\OCA\SurveyCheck\Exception\DomainException::class);
 		$this->svc->saveQuestions($stale, [['type' => 'text_short', 'title' => 'Changed']], 'owner');
+	}
+
+	public function testZeroResponseSurveyStaysEditableInPlaceWhileOpen(): void
+	{
+		// US-007 AC-2: zero responses ⇒ in-place edit, even while open.
+		// US-003 AC-2: the row id is stable, so an in-flight draft stays mapped.
+		$survey = $this->draftSurvey();
+		$survey->setStatus('open');
+		$existing = new \OCA\SurveyCheck\Db\Question();
+		$existing->setId(99);
+		$existing->setSurveyId(7);
+		$existing->setType('text_short');
+		$existing->setTitle('Before');
+		$existing->setPayloadJson('{}');
+		$this->questions->method('listForSurvey')->with(7)->willReturn([$existing]);
+		$this->db->expects(self::once())->method('commit');
+		$this->db->expects(self::never())->method('rollBack');
+		$this->questions->expects(self::never())->method('deleteForSurvey');
+		$this->questions->expects(self::never())->method('insert');
+		$this->questions->expects(self::once())->method('update')
+			->willReturnCallback(static function ($q) {
+				self::assertSame(99, (int)$q->getId(), 'same row id');
+				self::assertSame('Edited while open', $q->getTitle());
+				return $q;
+			});
+		$saved = $this->svc->saveQuestions($survey,
+			[['id' => 99, 'type' => 'text_short', 'title' => 'Edited while open']], 'owner');
+		self::assertSame(7, (int)$saved->getId(), 'no clone is created without responses');
 	}
 
 	public function testUpdateRejectsDanglingThemeId(): void
@@ -281,6 +319,15 @@ class SurveyServiceQuestionsTest extends TestCase
 		self::assertSame(1, $saved->getAiAllowed());
 		self::assertSame('owner', $saved->getAiAckUid());
 		self::assertInstanceOf(\DateTime::class, $saved->getAiAckAt());
+	}
+
+	public function testAnonymousTierCannotKeepCopyOfAnswersEnabled(): void
+	{
+		// US-009 AC-2: no identity exists to send a copy to under anonymous.
+		$survey = $this->draftSurvey();
+		$survey->setTier('anonymous');
+		$saved = $this->svc->update($survey, ['tier' => 'anonymous', 'send_copy' => 'true'], 'owner');
+		self::assertSame(0, $saved->getSendCopy());
 	}
 
 	public function testInvalidBooleanFailsBeforeStartingATransaction(): void

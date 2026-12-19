@@ -10,13 +10,21 @@
  */
 $questions = (array)($_['questions'] ?? []);
 $req = $l->t('(required)');
+// Section grouping for the US-003 pager: guest.js enhances this into one
+// section per page; without JS every section renders in order.
+$sectionSeq = 0;
+$lastSectionKey = null;
 ?>
 		<ol class="svc-qlist">
 			<?php foreach ($questions as $q):
 				$qid = (int)$q['id']; $type = (string)$q['type']; $pl = (array)$q['payload'];
 				$initial = (array)($_['initial_answers'][$qid] ?? []);
-				$required = !empty($q['required']); ?>
-			<li class="svc-q" id="q_<?php p($qid); ?>" data-svc-qtype="<?php p($type); ?>">
+				$required = !empty($q['required']);
+				$sectionKey = (string)($q['section'] ?? '0');
+				if ($sectionKey !== $lastSectionKey) { $sectionSeq++; $lastSectionKey = $sectionKey; } ?>
+			<li class="svc-q" id="q_<?php p($qid); ?>" data-svc-qtype="<?php p($type); ?>"
+				data-section="<?php p((string)$sectionSeq); ?>"
+				data-section-title="<?php p((string)($q['section_title'] ?? '')); ?>">
 				<?php if ($type === 'info'): ?>
 					<div class="svc-q__info"><?php print_unescaped((string)($q['info_html'] ?? '')); ?></div>
 					<?php continue; ?>
@@ -33,7 +41,7 @@ $req = $l->t('(required)');
 
 					<?php if ($type === 'single'): ?>
 						<?php if (($pl['render'] ?? 'radio') === 'dropdown'): ?>
-							<select class="svc-input" name="answers[<?php p($qid); ?>][option_id]" <?php echo $required ? 'required' : ''; ?>>
+							<select class="svc-input" name="answers[<?php p($qid); ?>][option_id]" aria-label="<?php p((string)$q['title']); ?>" <?php echo $required ? 'required' : ''; ?>>
 								<option value=""><?php p($l->t('Please choose')); ?></option>
 								<?php foreach ((array)$pl['options'] as $o): ?>
 									<option value="<?php p((string)$o['id']); ?>" <?php echo ($initial['option_id'] ?? null) === (string)$o['id'] ? 'selected' : ''; ?>><?php p((string)$o['text']); ?></option>
@@ -52,6 +60,7 @@ $req = $l->t('(required)');
 						<?php endif; ?>
 						<?php if (!empty($pl['other_free_text'])): ?>
 							<input class="svc-input" type="text" name="answers[<?php p($qid); ?>][other]"
+								aria-label="<?php p($l->t('Other (please specify)')); ?>"
 								placeholder="<?php p($l->t('Other (please specify)')); ?>" maxlength="500">
 						<?php endif; ?>
 
@@ -117,17 +126,20 @@ $req = $l->t('(required)');
 
 					<?php elseif ($type === 'text_short'): ?>
 						<input class="svc-input" type="text" name="answers[<?php p($qid); ?>][text]"
+							aria-label="<?php p((string)$q['title']); ?>"
 							maxlength="<?php p((string)($pl['max_len'] ?? 500)); ?>"
 							placeholder="<?php p((string)($pl['placeholder'] ?? '')); ?>"
 							<?php echo $required ? 'required' : ''; ?>>
 
 					<?php elseif ($type === 'text_long'): ?>
 						<textarea class="svc-input svc-input--area" name="answers[<?php p($qid); ?>][text]"
+							aria-label="<?php p((string)$q['title']); ?>"
 							maxlength="<?php p((string)($pl['max_len'] ?? 5000)); ?>" rows="5"
 							<?php echo $required ? 'required' : ''; ?>></textarea>
 
 					<?php elseif ($type === 'date'): ?>
 						<input class="svc-input" type="<?php echo !empty($pl['include_time']) ? 'datetime-local' : 'date'; ?>"
+							aria-label="<?php p((string)$q['title']); ?>"
 							name="answers[<?php p($qid); ?>][date]"
 							<?php if (isset($pl['min_date'])): ?> min="<?php p($pl['min_date']); ?>"<?php endif; ?>
 							<?php if (isset($pl['max_date'])): ?> max="<?php p($pl['max_date']); ?>"<?php endif; ?>

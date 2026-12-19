@@ -5,6 +5,7 @@
 	'use strict';
 
 	var ballot = document.querySelector('[data-svc-ballot]');
+	var revealSection = null;
 	if (ballot) {
 		// Idempotency key — retry-safe submit identity (§10.4).
 		var idem = ballot.querySelector('input[name="idem_key"]');
@@ -57,6 +58,7 @@
 			});
 			if (firstBad) {
 				ev.preventDefault();
+				if (revealSection) { revealSection(firstBad); }
 				firstBad.scrollIntoView({ block: 'center', behavior: 'smooth' });
 			} else {
 				// UX-4 honest submit: disable + busy state while the POST runs;
@@ -117,6 +119,107 @@
 			if (ev.defaultPrevented) { return; }
 			try { sessionStorage.removeItem(draftKey); } catch (e) { /* noop */ }
 		});
+
+		/* US-003 section pager — progressive. Without this script every
+		 * section renders in order; with it, one section per page, an honest
+		 * progress indicator, and submit only on the final page. */
+		(function sectionPager() {
+			function tr(text) {
+				return (window.OC && OC.L10N) ? OC.L10N.translate('surveycheck', text) : text;
+			}
+			function fill(text, values) {
+				var i = 0;
+				return text.replace(/%s/g, function () { return String(values[i++]); });
+			}
+			var qlist = ballot.querySelector('.svc-qlist');
+			if (!qlist) { return; }
+			var items = Array.prototype.filter.call(qlist.children, function (li) {
+				return li.classList && li.classList.contains('svc-q');
+			});
+			var groups = [];
+			items.forEach(function (li) {
+				var key = li.getAttribute('data-section') || '0';
+				var group = null;
+				for (var i = 0; i < groups.length; i++) {
+					if (groups[i].key === key) { group = groups[i]; break; }
+				}
+				if (!group) {
+					group = { key: key, items: [], title: li.getAttribute('data-section-title') || '', head: null };
+					groups.push(group);
+				}
+				group.items.push(li);
+			});
+			if (groups.length < 2) { return; }
+
+			groups.forEach(function (g, i) {
+				var title = g.title !== '' ? g.title : fill(tr('Section %s'), [i + 1]);
+				g.head = document.createElement('li');
+				g.head.className = 'svc-ballot__section';
+				var h = document.createElement('h2');
+				h.textContent = title;
+				var sub = document.createElement('p');
+				sub.className = 'svc-muted';
+				sub.textContent = fill(tr('Section %s of %s'), [i + 1, groups.length]);
+				g.head.appendChild(h);
+				g.head.appendChild(sub);
+				qlist.insertBefore(g.head, g.items[0]);
+			});
+
+			var nav = document.createElement('nav');
+			nav.className = 'svc-pager';
+			nav.setAttribute('aria-label', tr('Sections'));
+			var status = document.createElement('span');
+			status.className = 'svc-muted';
+			status.setAttribute('role', 'status');
+			var back = document.createElement('button');
+			back.type = 'button';
+			back.className = 'svc-btn';
+			back.textContent = tr('Back');
+			var next = document.createElement('button');
+			next.type = 'button';
+			next.className = 'svc-btn svc-btn--primary';
+			next.textContent = tr('Next section');
+			nav.appendChild(status);
+			nav.appendChild(back);
+			nav.appendChild(next);
+			var foot = ballot.querySelector('.svc-ballot__foot');
+			if (foot && foot.parentNode === ballot) { ballot.insertBefore(nav, foot); } else { qlist.parentNode.insertBefore(nav, qlist.nextSibling); }
+			var submit = foot ? foot.querySelector('button[type="submit"]') : null;
+
+			var current = 0;
+			function show(idx, focus) {
+				current = Math.max(0, Math.min(idx, groups.length - 1));
+				groups.forEach(function (g, i) {
+					var visible = i === current;
+					g.head.hidden = !visible;
+					g.items.forEach(function (li) { li.hidden = !visible; });
+				});
+				status.textContent = fill(tr('Section %s of %s'), [current + 1, groups.length]);
+				back.disabled = current === 0;
+				next.hidden = current === groups.length - 1;
+				if (submit) { submit.hidden = current !== groups.length - 1; }
+				if (focus) {
+					var target = groups[current].head.querySelector('h2');
+					target.setAttribute('tabindex', '-1');
+					target.focus();
+				}
+			}
+			back.addEventListener('click', function () { show(current - 1, true); });
+			next.addEventListener('click', function () {
+				var bad = null;
+				groups[current].items.forEach(function (li) {
+					if (!bad) { bad = li.querySelector(':invalid'); }
+				});
+				if (bad) { bad.reportValidity(); bad.focus(); return; }
+				show(current + 1, true);
+			});
+			revealSection = function (node) {
+				for (var i = 0; i < groups.length; i++) {
+					if (groups[i].items.indexOf(node) !== -1) { show(i, false); return; }
+				}
+			};
+			show(0, false);
+		})();
 	}
 
 	// Embed contract (§10.10): report height + submit state to parent —
