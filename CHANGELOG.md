@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.0.4 - 2026-12-20
 
 ### Added
 
@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Release packaging hardened: the archive now carries every runtime asset (nested `js/vendor` libraries can no longer be dropped by an over-broad build exclude) and a completeness gate fails the build if any is missing.
 - The board-report PDF and the QR poster now honor the survey's respondent theme; the QR canvas itself stays light so codes remain scannable.
 - Participation and results surfaces no longer print raw database tokens (`assign`, `invite`, `open`, `seed`, `pending`, …) or the internal word "protected": channels, waves, statuses and sources read as plain language, and suppressed values state the n≥5 floor in words.
 - Moderation cards show which question a suggestion belongs to and when it was suggested.
