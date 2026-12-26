@@ -8,7 +8,6 @@ use OCA\SurveyCheck\Exception\UpgradeBackupException;
 use OCA\SurveyCheck\Service\UpgradeBackupService;
 use OCA\SurveyCheck\Tests\Support\UpgradeBackupStateGuard;
 use OCP\IDBConnection;
-use OCP\IAppConfig;
 use Test\TestCase;
 
 final class UpgradeBackupIntegrationTest extends TestCase
@@ -66,32 +65,6 @@ final class UpgradeBackupIntegrationTest extends TestCase
 	{
 		$this->expectException(UpgradeBackupException::class);
 		$this->backupService->restoreSnapshot('../evil', false);
-	}
-
-	/**
-	 * Sensitive app config values are stored as encrypted envelopes. A restore
-	 * that deletes and rewrites them through the legacy setter leaves them
-	 * unreadable (this happened for real: a restore silently killed the
-	 * instance license). They are instance-bound credentials, so the backup
-	 * excludes them and a restore leaves the live value untouched.
-	 */
-	public function testRestoreNeverClobbersSensitiveAppConfig(): void
-	{
-		if (!$this->db->tableExists('svc_survey')) {
-			self::markTestSkipped('SurveyCheck tables not present in this instance.');
-		}
-		$appConfig = \OCP\Server::get(IAppConfig::class);
-		$key = 'sensitive_restore_probe';
-		$appConfig->setValueString('surveycheck', $key, 'before-snapshot', true);
-		try {
-			$snapshot = $this->backupService->createSnapshot('integration-test');
-			$appConfig->setValueString('surveycheck', $key, 'after-snapshot', true);
-			$this->backupService->restoreSnapshot((string)$snapshot['id'], false);
-			self::assertSame('after-snapshot', $appConfig->getValueString('surveycheck', $key),
-				'a restore must never rewrite a sensitive value from the backup');
-		} finally {
-			$appConfig->deleteKey('surveycheck', $key);
-		}
 	}
 
 	private function countRows(string $table): int

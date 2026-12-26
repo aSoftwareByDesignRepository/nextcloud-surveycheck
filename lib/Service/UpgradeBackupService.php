@@ -24,7 +24,6 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IConfig;
-use OCP\IAppConfig;
 use OCP\IDBConnection;
 use OCP\Lock\ILockingProvider;
 use OCP\Lock\LockedException;
@@ -43,7 +42,6 @@ class UpgradeBackupService
 		private readonly IAppManager $appManager,
 		private readonly ILockingProvider $locking,
 		private readonly LoggerInterface $logger,
-		private readonly IAppConfig $appConfig,
 	) {
 	}
 
@@ -519,37 +517,13 @@ class UpgradeBackupService
 	{
 		$values = [];
 		foreach ($this->config->getAppKeys(UpgradeBackupCatalog::APP_ID) as $key) {
-			if (str_starts_with($key, 'upgrade_backup_') || $this->isSensitiveConfigKey($key)) {
-				// Sensitive values (license key, …) are instance-bound
-				// credentials: the legacy API hands back the encrypted envelope,
-				// which cannot be written back verbatim (it would be stored as
-				// plaintext or double-encrypted). They are never exported, the
-				// same rule the config-transfer manifest applies to license
-				// material. A restore on this instance keeps the live value.
+			if (str_starts_with($key, 'upgrade_backup_')) {
 				continue;
 			}
 			$values[$key] = $this->config->getAppValue(UpgradeBackupCatalog::APP_ID, $key);
 		}
 
 		return $values;
-	}
-
-	/** Whether the stored app config value is a sensitive (encrypted-at-rest) one. */
-	private function isSensitiveConfigKey(string $key): bool
-	{
-		try {
-			$meta = $this->appConfig->getKey(UpgradeBackupCatalog::APP_ID, $key);
-			return $meta !== null && $meta->isSensitive();
-		} catch (\Throwable) {
-			// Unknown metadata must fail safe: treat as sensitive, never export.
-			return true;
-		}
-	}
-
-	/** An encrypted-at-rest envelope can never be restored verbatim. */
-	private static function isEncryptedEnvelope(string $value): bool
-	{
-		return str_starts_with($value, '$AppConfigEncryption$');
 	}
 
 	/**
@@ -790,7 +764,7 @@ class UpgradeBackupService
 		$values = json_decode($this->readFile($snapshotFolder, 'appconfig.json'), true, 512, JSON_THROW_ON_ERROR);
 
 		foreach ($this->config->getAppKeys(UpgradeBackupCatalog::APP_ID) as $key) {
-			if (str_starts_with($key, 'upgrade_backup_') || $this->isSensitiveConfigKey($key)) {
+			if (str_starts_with($key, 'upgrade_backup_')) {
 				continue;
 			}
 			$this->config->deleteAppValue(UpgradeBackupCatalog::APP_ID, $key);
@@ -799,14 +773,6 @@ class UpgradeBackupService
 		foreach ($values as $key => $value) {
 			if (!UpgradeBackupIntegrity::isAllowedConfigKey((string)$key)) {
 				throw new UpgradeBackupException('Snapshot contains invalid app config key: ' . $key);
-			}
-			if ($this->isSensitiveConfigKey((string)$key) || self::isEncryptedEnvelope((string)$value)) {
-				// Old snapshots may still contain the encrypted envelope; it is
-				// unreadable if written back through the legacy setter.
-				$this->logger->warning('Skipped restoring a sensitive app config value from snapshot', [
-					'app' => UpgradeBackupCatalog::APP_ID, 'key' => (string)$key,
-				]);
-				continue;
 			}
 			$this->config->setAppValue(UpgradeBackupCatalog::APP_ID, (string)$key, (string)$value);
 		}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\SurveyCheck\Tests\Unit\Service;
 
 use OCA\SurveyCheck\Exception\UpgradeBackupException;
+use OCA\SurveyCheck\Migration\SurveyCheckTableCatalog;
 use OCA\SurveyCheck\Service\UpgradeBackupCatalog;
 use OCA\SurveyCheck\Service\UpgradeBackupIntegrity;
 use PHPUnit\Framework\TestCase;
