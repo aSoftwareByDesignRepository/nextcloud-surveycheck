@@ -1,0 +1,763 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Class OCA\\SurveyCheck\\Service\\UpgradeBackupService constructor invoked with 7 parameters, 6 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: lib/AppInfo/Application.php
+
+		-
+			message: '#^Parameter \#1 \$container of static method OCA\\SurveyCheck\\Support\\NavGate\:\:register\(\) expects OCP\\AppFramework\\IAppContainer, Psr\\Container\\ContainerInterface given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/AppInfo/Application.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Codec\\Svc2ProductWireCodec\:\:verify\(\) should return array\{seats\: int, validUntil\: string, tier\: string, customerId\: string, payload\: array\<string, mixed\>\}\|null but returns array\{seats\: int, validUntil\: string, customerId\: string, payload\: array\<string, mixed\>\}\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Codec/Svc2ProductWireCodec.php
+
+		-
+			message: '#^Call to method getTable\(\) on an unknown class Doctrine\\DBAL\\Schema\\Schema\.$#'
+			identifier: class.notFound
+			count: 2
+			path: lib/ConfigTransfer/TransferService.php
+
+		-
+			message: '#^Call to method hasTable\(\) on an unknown class Doctrine\\DBAL\\Schema\\Schema\.$#'
+			identifier: class.notFound
+			count: 2
+			path: lib/ConfigTransfer/TransferService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\ConfigTransfer\\TransferService\:\:planRow\(\) has parameter \$bundleTables with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/ConfigTransfer/TransferService.php
+
+		-
+			message: '#^Property OCA\\SurveyCheck\\ConfigTransfer\\TransferService\:\:\$schemaCache has unknown class Doctrine\\DBAL\\Schema\\Schema as its type\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/ConfigTransfer/TransferService.php
+
+		-
+			message: '#^Parameter \#1 \$settings of method OCA\\SurveyCheck\\Service\\RoleService\:\:saveAccess\(\) expects array\{mode\: string, groups\: mixed, users\: mixed\}, array\<mixed, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/AdminApiController.php
+
+		-
+			message: '#^Parameter \#1 \$uids of method OCA\\SurveyCheck\\Service\\RoleService\:\:saveAdmins\(\) expects list\<string\>, array\<mixed, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/AdminApiController.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Controller\\PageController\:\:render\(\) has parameter \$params with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Controller/PageController.php
+
+		-
+			message: '#^Call to an undefined method object\:\:getTokenHash\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: lib/Controller/PublicController.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Controller\\PublicController\:\:ballotPage\(\) has parameter \$initialAnswers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Controller/PublicController.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Controller\\PublicController\:\:standalone\(\) has parameter \$params with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Controller/PublicController.php
+
+		-
+			message: '#^Parameter \#4 \$renderAs of class OCP\\AppFramework\\Http\\TemplateResponse constructor expects ''''\|''base''\|''error''\|''guest''\|''public''\|''user'', ''blank'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/PublicController.php
+
+		-
+			message: '#^Undefined variable\: \$now$#'
+			identifier: variable.undefined
+			count: 1
+			path: lib/Controller/PublicController.php
+
+		-
+			message: '#^Parameter \#1 \$raw of method OCA\\SurveyCheck\\Service\\EmbedService\:\:normalizeDomains\(\) expects list\<string\>, non\-empty\-array\<mixed, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/SurveyApiController.php
+
+		-
+			message: '#^Parameter \#2 \$grants of method OCA\\SurveyCheck\\Service\\AclService\:\:replaceAcl\(\) expects list\<array\{type\: string, id\: string, level\: string\}\>, array\<mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/SurveyApiController.php
+
+		-
+			message: '#^Parameter \#2 \$questionDefs of method OCA\\SurveyCheck\\Service\\SurveyService\:\:saveQuestions\(\) expects list\<array\<string, mixed\>\>, array\<mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/SurveyApiController.php
+
+		-
+			message: '#^Parameter \#2 \$recipients of method OCA\\SurveyCheck\\Service\\ParticipationService\:\:createInvitations\(\) expects list\<array\{email\: string, name\?\: string, org\?\: string\}\>, array\<mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/SurveyApiController.php
+
+		-
+			message: '#^Parameter \#2 \$targets of method OCA\\SurveyCheck\\Service\\ParticipationService\:\:createAssignments\(\) expects list\<array\{type\: string, id\: string\}\>, array\<mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Controller/SurveyApiController.php
+
+		-
+			message: '#^Access to constant PARAM_STR_ARRAY on an unknown class Doctrine\\DBAL\\Connection\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Db/InvitationMapper.php
+
+		-
+			message: '#^Access to constant PARAM_STR_ARRAY on an unknown class Doctrine\\DBAL\\Connection\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Db/ParticipationMapper.php
+
+		-
+			message: '#^Parameter \#1 \$v of method OCA\\SurveyCheck\\Db\\RateBucket\:\:setExpiresAt\(\) expects DateTime, DateTimeInterface given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Db/RateBucketMapper.php
+
+		-
+			message: '#^Offset ''svc_aijob''\|''svc_alert_rule''\|''svc_answer''\|''svc_assignment''\|''svc_audit''\|''svc_draft''\|''svc_formtoken''\|''svc_idem''\|''svc_invitation''\|''svc_option''\|''svc_optout''\|''svc_outbox''\|''svc_outcome''\|''svc_panel''\|''svc_panel_member''\|''svc_participation''\|''svc_question''\|''svc_rate''\|''svc_response''\|''svc_sharelink''\|''svc_survey''\|''svc_survey_acl''\|''svc_theme''\|''svc_trigevent''\|''svc_trigger''\|''svc_votecode'' on array\{\} in isset\(\) does not exist\.$#'
+			identifier: isset.offset
+			count: 1
+			path: lib/Db/SvcTableCatalog.php
+
+		-
+			message: '#^Call to method getTable\(\) on an unknown class Doctrine\\DBAL\\Schema\\Schema\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureSurveyCheckSchema.php
+
+		-
+			message: '#^Call to method hasTable\(\) on an unknown class Doctrine\\DBAL\\Schema\\Schema\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Repair/EnsureSurveyCheckSchema.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Search\\SurveyProvider\:\:getOrder\(\) has parameter \$routeParameters with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Search/SurveyProvider.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\AiService\:\:enqueue\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/AiService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\AiService\:\:improve\(\) has parameter \$questionTexts with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/AiService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\AiWorker\:\:promptFor\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/AiWorker.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: lib/Service/AuditService.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between null and null will always evaluate to false\.$#'
+			identifier: notIdentical.alwaysFalse
+			count: 1
+			path: lib/Service/AuditService.php
+
+		-
+			message: '#^Access to constant LEVEL_MEMBER on an unknown class OCA\\Circles\\Model\\Member\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Access to constant TYPE_USER on an unknown class OCA\\Circles\\Model\\Member\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Anonymous function never returns null so it can be removed from the return type\.$#'
+			identifier: return.unusedType
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Call to method getCircle\(\) on an unknown class OCA\\Circles\\CirclesManager\.$#'
+			identifier: class.notFound
+			count: 2
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Call to method startSuperSession\(\) on an unknown class OCA\\Circles\\CirclesManager\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Call to method stopSession\(\) on an unknown class OCA\\Circles\\CirclesManager\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Class OCA\\Circles\\CirclesManager not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^PHPDoc tag @var for variable \$manager contains unknown class OCA\\Circles\\CirclesManager\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Parameter \$callback of method OCA\\SurveyCheck\\Service\\CircleService\:\:withSystemSession\(\) has invalid type OCA\\Circles\\CirclesManager\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/CircleService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ConfigService\:\:reminderOffsets\(\) should return list\<string\> but returns non\-empty\-list\<int\<1, max\>\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/ConfigService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\EmbedService\:\:hostAllowed\(\) has parameter \$allowedDomains with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/EmbedService.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 1
+			path: lib/Service/ErasureService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ExportService\:\:exportRows\(\) has parameter \$agg with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ExportService.php
+
+		-
+			message: '#^Parameter \#3 \$subject of function preg_replace expects array\<float\|int\|string\>\|string, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/ExportService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\OptionService\:\:seedOptions\(\) has parameter \$seeds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/OptionService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ParticipationService\:\:createShareLink\(\) has parameter \$allowedDomains with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ParticipationService.php
+
+		-
+			message: '#^Call to static method svg\(\) on an unknown class splitbrain\\phpQRCode\\QRCode\.$#'
+			identifier: class.notFound
+			count: 1
+			path: lib/Service/QrSheetService.php
+
+		-
+			message: '#^Comparison operation "\<" between int\<1, max\> and 1 is always false\.$#'
+			identifier: smaller.alwaysFalse
+			count: 2
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Comparison operation "\>" between int\<1, max\> and 0 is always true\.$#'
+			identifier: greater.alwaysTrue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggChoice\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggChoice\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggDate\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggLikert\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggLikert\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggNps\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggNumeric\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggSchedule\(\) has parameter \$answers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:aggSchedule\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansConsent\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansDate\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansDate\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansIntInRange\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansLikert\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansLikert\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansMulti\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansMulti\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSingle\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSingle\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSuggestChoice\(\) has parameter \$approvedIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSuggestChoice\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSuggestChoice\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSuggestSchedule\(\) has parameter \$approvedIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansSuggestSchedule\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:ansText\(\) has parameter \$v with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normConsent\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normDate\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normInfo\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normLikert\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normMulti\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normNps\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normRating\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normSingle\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normSuggest\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normTextLong\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:normTextShort\(\) has parameter \$p with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\QuestionTypeRegistry\:\:optionPool\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/QuestionTypeRegistry.php
+
+		-
+			message: '#^Binary operation "\-" between int and string results in an error\.$#'
+			identifier: binaryOp.invalid
+			count: 1
+			path: lib/Service/ReminderService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ReminderService\:\:dueOffset\(\) should return int\|null but returns string\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/ReminderService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ResultsService\:\:aggregateQuestion\(\) has parameter \$currentResponseIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ResultsService\:\:aggregateQuestions\(\) has parameter \$currentIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ResultsService\:\:optionLabels\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ResultsService\:\:optionLabels\(\) should return array\<string, string\> but returns array\<int\|string, string\>\.$#'
+			identifier: return.type
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ResultsService\:\:questionValues\(\) has parameter \$currentResponseIds with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Offset ''questions'' does not exist on array\{under_floor\: bool, n\: int\|null, per_question\: array\<int, array\>, turnout\: array\<string, mixed\>\}\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Offset decimal\-int\-string on array\<string, int\<1, max\>\> on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Parameter \#2 \$responseIds of method OCA\\SurveyCheck\\Db\\AnswerMapper\:\:listForQuestion\(\) expects list\<int\>, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/ResultsService.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<array\{label\: string, value\: string, strong\?\: bool\}\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 2
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<array\{label\: string, value\: string\}\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<array\{string, string\}\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<float\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<list\<string\>\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<string\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Parameter \#1 \$pageContents of static method OCA\\SurveyCheck\\Service\\SimplePdfBuilder\:\:assemble\(\) expects list\<string\>, non\-empty\-array\<int\<0, max\>, string\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 2
+			path: lib/Service/SimplePdfBuilder.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: lib/Service/SubmissionService.php
+
+		-
+			message: '#^Match arm comparison between ''one_response'' and ''one_response'' is always true\.$#'
+			identifier: match.alwaysTrue
+			count: 2
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\SurveyService\:\:applyUpdate\(\) has parameter \$fields with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Parameter \#1 \$v of method OCA\\SurveyCheck\\Db\\Survey\:\:setAllowChange\(\) expects int, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Parameter \#1 \$v of method OCA\\SurveyCheck\\Db\\Survey\:\:setOneResponse\(\) expects int, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Parameter \#1 \$v of method OCA\\SurveyCheck\\Db\\Survey\:\:setResultsVisibility\(\) expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Parameter \#1 \$v of method OCA\\SurveyCheck\\Db\\Survey\:\:setTier\(\) expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Service/SurveyService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ThemeService\:\:resolve\(\) should return array\{source\: string, tokens\: array\<string, string\>\} but returns array\.$#'
+			identifier: return.type
+			count: 2
+			path: lib/Service/ThemeService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\ThemeService\:\:validateTokens\(\) has parameter \$tokens with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/ThemeService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\TriggerService\:\:create\(\) has parameter \$config with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TriggerService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\TriggerService\:\:dryRun\(\) has parameter \$config with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TriggerService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\TriggerService\:\:dryRun\(\) has parameter \$samplePayload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TriggerService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\TriggerService\:\:ingestEvent\(\) has parameter \$eventPayload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Service/TriggerService.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 2
+			path: lib/Service/UpgradeBackupService.php
+
+		-
+			message: '#^Empty array passed to foreach\.$#'
+			identifier: foreach.emptyArray
+			count: 2
+			path: lib/Service/UpgradeBackupService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\UpgradeBackupService\:\:copyFolderTree\(\) is unused\.$#'
+			identifier: method.unused
+			count: 1
+			path: lib/Service/UpgradeBackupService.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Service\\UpgradeBackupService\:\:restoreAppDataFolders\(\) returns void but does not have any side effects\.$#'
+			identifier: void.pure
+			count: 1
+			path: lib/Service/UpgradeBackupService.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 2
+			path: lib/Service/UpgradeBackupService.php
+
+		-
+			message: '#^Parameter \#4 \$renderAs of class OCP\\AppFramework\\Http\\TemplateResponse constructor expects ''''\|''base''\|''error''\|''guest''\|''public''\|''user'', ''blank'' given\.$#'
+			identifier: argument.type
+			count: 1
+			path: lib/Settings/AdminSettings.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Trigger\\AudienceResolverRegistry\:\:resolve\(\) has parameter \$config with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Trigger/AudienceResolverRegistry.php
+
+		-
+			message: '#^Method OCA\\SurveyCheck\\Trigger\\AudienceResolverRegistry\:\:resolve\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: lib/Trigger/AudienceResolverRegistry.php
