@@ -12,6 +12,7 @@ namespace OCA\SurveyCheck\Controller;
 use OCA\SurveyCheck\Exception\DomainException;
 use OCA\SurveyCheck\Service\AclService;
 use OCA\SurveyCheck\Service\ConfigService;
+use OCA\SurveyCheck\Service\InstanceBrandService;
 use OCA\SurveyCheck\Service\RoleService;
 use OCA\SurveyCheck\Service\SurveyService;
 use OCA\SurveyCheck\ConfigTransfer\TransferReceiptStore;
@@ -51,8 +52,14 @@ class PageController extends Controller
 		private readonly IDateTimeZone $dateTimeZone,
 		private readonly TransferReceiptStore $transferReceipts,
 		private readonly \OC\Security\CSP\ContentSecurityPolicyNonceManager $nonceManager,
+		private readonly ?InstanceBrandService $instanceBrand = null,
 	) {
 		parent::__construct($appName, $request);
+	}
+
+	private function brandName(): string
+	{
+		return $this->instanceBrand?->name() ?? InstanceBrandService::FALLBACK_NAME;
 	}
 
 	#[NoAdminRequired]
@@ -167,6 +174,8 @@ class PageController extends Controller
 	{
 		$res = new TemplateResponse('surveycheck', 'denied', [
 			'roleLabel' => $this->l->t('Access restricted'),
+			'homeLabel' => $this->l->t('Back to %s', [$this->brandName()]),
+			'instanceName' => $this->brandName(),
 		], TemplateResponse::RENDER_AS_GUEST);
 		$res->setStatus(403);
 		return $res;

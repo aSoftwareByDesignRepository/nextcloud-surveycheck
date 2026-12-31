@@ -17,6 +17,7 @@ use OCA\SurveyCheck\Repair\BackupBeforeUpdate;
 use OCA\SurveyCheck\Repair\EnsureSurveyCheckDefaults;
 use OCA\SurveyCheck\Repair\EnsureSurveyCheckSchema;
 use OCA\SurveyCheck\Repair\UninstallDropTables;
+use OCA\SurveyCheck\Service\InstanceBrandService;
 use OCA\SurveyCheck\Service\UpgradeBackupService;
 use OCA\SurveyCheck\Support\NavGate;
 use OCP\App\IAppManager;
@@ -70,6 +71,9 @@ class Application extends App implements IBootstrap
 	{
 		$context->registerService(VerifyDeployedTree::class, function ($c): VerifyDeployedTree {
 			return new VerifyDeployedTree();
+		});
+		$context->registerService(InstanceBrandService::class, function ($c): InstanceBrandService {
+			return new InstanceBrandService($c->get(IConfig::class));
 		});
 		// Repair steps — explicit registration, full constructor args
 		// (repair-step-di rule: never rely on autowiring here).

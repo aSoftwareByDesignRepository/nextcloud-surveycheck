@@ -140,7 +140,7 @@ OC.L10N.register(
 	"Automation triggers require a SurveyCheck license." : "Les déclencheurs d’automatisation nécessitent une licence SurveyCheck.",
 	"Awaiting review" : "En attente de relecture",
 	"Back" : "Retour",
-	"Back to Nextcloud" : "Retour à Nextcloud",
+	"Back to %s" : "Retour à %s",
 	"Ballot unavailable" : "Bulletin indisponible",
 	"Basics" : "Bases",
 	"Berry" : "Baie",
