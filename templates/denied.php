@@ -12,6 +12,8 @@ declare(strict_types=1);
 \OCP\Util::addStyle('surveycheck', 'common/surfaces');
 \OCP\Util::addStyle('surveycheck', 'app');
 
+$instanceName = trim((string)($_['instanceName'] ?? '')) !== '' ? (string)$_['instanceName'] : 'Nextcloud';
+$homeLabel = (string)($_['homeLabel'] ?? $l->t('Back to %s', [$instanceName]));
 $homeUrl = (string)($_['homeUrl'] ?? '');
 if ($homeUrl === '') {
 	try {
@@ -28,7 +30,7 @@ if ($homeUrl === '') {
 			<h1 id="svc-denied-title" class="svc-panel__title"><?php p($_['roleLabel'] ?? $l->t('Access restricted')); ?></h1>
 			<p id="svc-denied-message" class="svc-muted" role="alert"><?php p($l->t('Your account does not have access to SurveyCheck. Ask an administrator if you think this is a mistake.')); ?></p>
 			<p class="svc-denied__actions">
-				<a class="svc-btn svc-btn--primary" href="<?php p($homeUrl); ?>"><?php p($l->t('Back to Nextcloud')); ?></a>
+				<a class="svc-btn svc-btn--primary" href="<?php p($homeUrl); ?>"><?php p($homeLabel); ?></a>
 			</p>
 		</section>
 	</main>

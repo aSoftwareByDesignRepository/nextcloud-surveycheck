@@ -140,7 +140,7 @@ OC.L10N.register(
 	"Automation triggers require a SurveyCheck license." : "自動化觸發器需要 SurveyCheck 授權。",
 	"Awaiting review" : "待稽核",
 	"Back" : "返回",
-	"Back to Nextcloud" : "返回 Nextcloud",
+	"Back to %s" : "返回 %s",
 	"Ballot unavailable" : "選票無法使用",
 	"Basics" : "基本資訊",
 	"Berry" : "莓果",

@@ -140,7 +140,7 @@ OC.L10N.register(
 	"Automation triggers require a SurveyCheck license." : "Automatiseringstriggers kräver en SurveyCheck-licens.",
 	"Awaiting review" : "Väntar på granskning",
 	"Back" : "Tillbaka",
-	"Back to Nextcloud" : "Tillbaka till Nextcloud",
+	"Back to %s" : "Tillbaka till %s",
 	"Ballot unavailable" : "Röstsedel otillgänglig",
 	"Basics" : "Grunderna",
 	"Berry" : "Bär",
